@@ -58,6 +58,11 @@ import {
 } from "./backups.js";
 import { appVersion, type AppVersion } from "./version.js";
 import { registerSharing } from "./sharing.js";
+import {
+  agendaImportPath,
+  agendaImportWorkspacesPath,
+  installAgendaImport,
+} from "./agenda-import.js";
 import { audit } from "./audit.js";
 import {
   publicQuotas,
@@ -121,6 +126,7 @@ export interface AppConfig {
   database?: Database;
   origin?: string;
   publicUrl?: string;
+  agendaImportOrigin?: string;
   secureCookie?: boolean;
   trustProxy?: number;
   bootstrapToken?: string;
@@ -299,9 +305,68 @@ async function assembleWith(db: Database, config: AppConfig) {
   // behind one NAT or proxy; signed-in users get their own budget below.
   if (config.rateLimits !== false)
     app.use("/api", rateLimit(budget.perAddress, 60000));
-  app.use("/api", (request, _response, next) => {
+  app.use("/api", (request, response, next) => {
+    const supplied = request.get("Origin");
+    const crossSite = request.get("Sec-Fetch-Site") === "cross-site";
+    const listsAgendaWorkspaces =
+      request.method === "GET" && request.path === agendaImportWorkspacesPath;
+    const importOrigin =
+      request.path === agendaImportPath || listsAgendaWorkspaces
+        ? config.agendaImportOrigin
+        : undefined;
+    if (importOrigin) response.vary("Origin");
+    const trustedImportOrigin =
+      supplied === importOrigin && !crossSite ? importOrigin : undefined;
+    if (listsAgendaWorkspaces) {
+      if (
+        crossSite ||
+        (supplied &&
+          !trustedImportOrigin &&
+          supplied !== new URL(publicAccess(request, config).origin).origin)
+      )
+        return next(
+          new HttpError(
+            403,
+            "ORIGIN_REJECTED",
+            "The agenda workspace origin is not allowed.",
+          ),
+        );
+      if (trustedImportOrigin)
+        response.set({
+          "Access-Control-Allow-Origin": trustedImportOrigin,
+          "Access-Control-Allow-Credentials": "true",
+        });
+    }
+    if (
+      importOrigin &&
+      request.method === "OPTIONS" &&
+      request.get("Access-Control-Request-Method")
+    ) {
+      if (
+        !trustedImportOrigin ||
+        request.get("Access-Control-Request-Method") !== "POST" ||
+        request.get("Access-Control-Request-Headers")?.trim().toLowerCase() !==
+          "content-type"
+      )
+        return next(
+          new HttpError(
+            403,
+            "ORIGIN_REJECTED",
+            "This preflight is not allowed.",
+          ),
+        );
+      return response
+        .set({
+          "Access-Control-Allow-Origin": importOrigin,
+          "Access-Control-Allow-Credentials": "true",
+          "Access-Control-Allow-Methods": "POST",
+          "Access-Control-Allow-Headers": "Content-Type",
+        })
+        .status(204)
+        .end();
+    }
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
-      if (request.get("Sec-Fetch-Site") === "cross-site")
+      if (crossSite)
         return next(
           new HttpError(
             403,
@@ -309,9 +374,13 @@ async function assembleWith(db: Database, config: AppConfig) {
             "Cross-site requests are not allowed.",
           ),
         );
-      const supplied = request.get("Origin");
       const expected = publicAccess(request, config).origin;
-      if (!supplied || supplied !== new URL(expected).origin)
+      const allowedAgendaPost =
+        request.method === "POST" ? trustedImportOrigin : undefined;
+      if (
+        !allowedAgendaPost &&
+        (!supplied || supplied !== new URL(expected).origin)
+      )
         return next(
           new HttpError(
             403,
@@ -319,6 +388,11 @@ async function assembleWith(db: Database, config: AppConfig) {
             "A matching request origin is required.",
           ),
         );
+      if (allowedAgendaPost)
+        response.set({
+          "Access-Control-Allow-Origin": allowedAgendaPost,
+          "Access-Control-Allow-Credentials": "true",
+        });
       // req.is() returns null for an empty DELETE despite a correct JSON header.
       if (
         !/^application\/json(?:\s*;|\s*$)/i.test(
@@ -1416,7 +1490,7 @@ async function assembleWith(db: Database, config: AppConfig) {
     rateLimits: config.rateLimits,
     mail,
   });
-  await registerSharing(app, {
+  const sharing = await registerSharing(app, {
     db,
     accessible,
     synchronized,
@@ -1424,6 +1498,7 @@ async function assembleWith(db: Database, config: AppConfig) {
     quotas: publicQuotas(config.quotas),
     linkVisited: operations.linkVisited,
   });
+  installAgendaImport(app, { db, defaultSound, sharing });
   installTransfersApi(app, { db, accessible, save });
   app.get("/api/sessions/:id/members", async (request, response) => {
     const { session } = await accessible(

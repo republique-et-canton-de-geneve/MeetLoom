@@ -1,6 +1,17 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Minus, Plus } from "lucide-react";
-import { runComparison, type RunComparison } from "../shared/domain";
+import {
+  runComparison,
+  wholeSeconds,
+  type RunComparison,
+} from "../shared/domain";
 import type { PublicBlock, RunState } from "../shared/model";
 import { useI18n } from "./i18n";
 import { parseClock, parseDuration, shiftClock } from "./time-input";
@@ -106,15 +117,18 @@ export function DurationField({
   useEffect(() => {
     if (showPlanned) input.current?.focus();
   }, [showPlanned]);
-  const displayValue = String(Math.floor(value + 1e-9));
+  const storedSeconds = wholeSeconds(value * 60);
+  const displayValue = String(Math.floor(storedSeconds / 60));
   const [draft, setDraft] = useState(displayValue);
   const [invalid, setInvalid] = useState(false);
   const focused = useRef(false);
   const edited = useRef(false);
   const skipBlur = useRef(false);
+  const unitId = useId();
+  const seconds = draft === displayValue ? storedSeconds % 60 : 0;
   useEffect(() => {
     if (!focused.current) setDraft(displayValue);
-  }, [value]);
+  }, [displayValue]);
   const commit = () => {
     if (!edited.current) {
       setDraft(displayValue);
@@ -133,11 +147,11 @@ export function DurationField({
     return true;
   };
   const step = (amount: number) => {
-    const next = Math.min(
-      1440,
-      Math.max(0, Math.floor((parseDuration(draft) ?? value) + 1e-9) + amount),
-    );
-    setDraft(String(next));
+    const base = edited.current
+      ? Math.floor((parseDuration(draft) ?? value) + 1e-9)
+      : value;
+    const next = Math.min(1440, Math.max(0, base + amount));
+    setDraft(String(Math.floor(wholeSeconds(next * 60) / 60)));
     edited.current = false;
     setInvalid(false);
     change(next);
@@ -207,6 +221,7 @@ export function DurationField({
         value={draft}
         inputMode="numeric"
         aria-label={label}
+        aria-describedby={seconds ? unitId : undefined}
         aria-invalid={invalid}
         title={
           invalid
@@ -257,7 +272,15 @@ export function DurationField({
           }
         }}
       />
-      <span>min</span>
+      <span id={unitId}>
+        min
+        {seconds > 0 && (
+          <>
+            {" "}
+            <span className="duration-seconds">{seconds} s</span>
+          </>
+        )}
+      </span>
       {stepButton(1)}
     </span>
   );

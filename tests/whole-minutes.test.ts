@@ -6,7 +6,7 @@ import {
   totalDuration,
   transitionRun,
 } from "../shared/domain.js";
-import { durationLabel } from "../src/ui.tsx";
+import { agendaDurationLabel, durationLabel } from "../src/ui.tsx";
 
 const at = (seconds: number) => 1_000_000 + seconds * 1000;
 
@@ -35,6 +35,14 @@ test("duration labels never show decimals", () => {
   assert.equal(durationLabel(59.99), "59 min");
   assert.equal(durationLabel(90.5), "1 h 30 min");
   assert.equal(durationLabel(120), "2 h");
+});
+
+test("planned agenda labels show the seconds when blocks divide an hour", () => {
+  assert.equal(agendaDurationLabel(257 / 60), "4 min 17 s");
+  assert.equal(agendaDurationLabel(258 / 60), "4 min 18 s");
+  assert.equal(agendaDurationLabel(1 / 60), "1 s");
+  assert.equal(agendaDurationLabel(3601 / 60), "1 h 1 s");
+  assert.equal(agendaDurationLabel(59.99999999999999), "1 h");
 });
 
 test("locking a block at its displayed time never reports a false overlap", async () => {

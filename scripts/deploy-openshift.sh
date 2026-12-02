@@ -80,7 +80,7 @@ if ! resource_exists configmap meetloom-settings; then
   python3 - <<'PY' | oc -n "$project" create -f - >/dev/null
 import json, os
 data = {'APP_ORIGIN':os.environ['MEETLOOM_INSTALL_ORIGIN']}
-for key in ['APP_PUBLIC_URL','LLM_BASE_URL','LLM_MODEL','LLM_VISION_MODEL']:
+for key in ['APP_PUBLIC_URL','AGENDA_IMPORT_ORIGIN','LLM_BASE_URL','LLM_MODEL','LLM_VISION_MODEL']:
     if os.environ.get(key): data[key] = os.environ[key]
 print(json.dumps({'apiVersion':'v1','kind':'ConfigMap','metadata':{'name':'meetloom-settings'},'data':data}))
 PY

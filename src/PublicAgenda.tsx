@@ -24,7 +24,7 @@ import {
   LanguageSwitch,
   ErrorBanner,
   Loading,
-  durationLabel,
+  agendaDurationLabel,
 } from "./ui";
 import { FloatingTimer, TimerContent, useFloatingWindow } from "./Timer";
 import { followedDay, useFollowCurrent } from "./useFollowCurrent";
@@ -397,7 +397,7 @@ export default function PublicAgenda({ token }: { token: string }) {
                     </span>
                     <span>
                       <Clock3 size={15} />
-                      {durationLabel(dayDuration)}
+                      {agendaDurationLabel(dayDuration)}
                     </span>
                     <span>
                       {day
@@ -459,7 +459,9 @@ export default function PublicAgenda({ token }: { token: string }) {
                                 <strong>{formatTime(item.startMinute)}</strong>
                                 {item.block.kind !== "note" && (
                                   <span>
-                                    {durationLabel(blockDuration(item.block))}
+                                    {agendaDurationLabel(
+                                      blockDuration(item.block),
+                                    )}
                                   </span>
                                 )}
                               </td>

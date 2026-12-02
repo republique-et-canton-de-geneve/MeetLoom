@@ -79,6 +79,7 @@ $origin = "https://$routeHost"
 if (-not (Get-Resource 'configmap' 'meetloom-settings')) {
     $settings = @{ APP_ORIGIN = $origin }
     if ($env:APP_PUBLIC_URL) { $settings.APP_PUBLIC_URL = $env:APP_PUBLIC_URL }
+    if ($env:AGENDA_IMPORT_ORIGIN) { $settings.AGENDA_IMPORT_ORIGIN = $env:AGENDA_IMPORT_ORIGIN }
     if ($env:LLM_BASE_URL) { $settings.LLM_BASE_URL = $env:LLM_BASE_URL }
     if ($env:LLM_MODEL) { $settings.LLM_MODEL = $env:LLM_MODEL }
     if ($env:LLM_VISION_MODEL) { $settings.LLM_VISION_MODEL = $env:LLM_VISION_MODEL }

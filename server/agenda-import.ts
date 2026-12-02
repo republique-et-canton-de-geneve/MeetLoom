@@ -1,0 +1,264 @@
+import type { Express } from "express";
+import { z } from "zod";
+import { createSession, newBlock } from "../shared/domain.js";
+import { folderPathSchema } from "../shared/folders.js";
+import type { SoundSettings, User } from "../shared/model.js";
+import { parseRichText } from "../shared/richtext.js";
+import {
+  idSchema,
+  sessionInputSchema,
+  timeSchema,
+} from "../shared/validation.js";
+import type { Database, Sql } from "./db.js";
+import { recordSessionFolders } from "./folders.js";
+import { fail, hashToken } from "./security.js";
+import type { registerSharing } from "./sharing.js";
+import {
+  applyWorkspaceDefaults,
+  storedSession,
+  workspaceAccess,
+} from "./workspaces.js";
+
+export const agendaImportPath = "/sessions/from-agenda";
+export const agendaImportWorkspacesPath = `${agendaImportPath}/workspaces`;
+
+const minutes = z.number().int().min(1).max(1440);
+const agendaInput = z
+  .strictObject({
+    requestId: z.uuid().transform((id) => id.toLowerCase()),
+    title: z.string().trim().min(1).max(200),
+    durationMinutes: minutes,
+    blocks: z
+      .array(
+        z.strictObject({
+          title: z.string().trim().min(1).max(240),
+          facilitator: z.string().trim().max(240).default(""),
+          description: z
+            .string()
+            .max(30_000)
+            .refine(
+              (text) => !parseRichText(text),
+              "Use a plain text description.",
+            )
+            .optional(),
+          durationMinutes: minutes.optional(),
+        }),
+      )
+      .min(1)
+      .max(1000),
+    folder: folderPathSchema.optional(),
+    workspaceId: idSchema.optional(),
+    startTime: timeSchema.optional(),
+  })
+  .transform((input, context) => {
+    const fixedMinutes = input.blocks.reduce(
+      (total, block) => total + (block.durationMinutes ?? 0),
+      0,
+    );
+    const flexibleCount = input.blocks.filter(
+      (block) => block.durationMinutes === undefined,
+    ).length;
+    const remainingSeconds = (input.durationMinutes - fixedMinutes) * 60;
+    if (
+      flexibleCount ? remainingSeconds < flexibleCount : remainingSeconds !== 0
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["durationMinutes"],
+        message: flexibleCount
+          ? "Allow at least one second per flexible agenda block after fixed durations."
+          : "Fixed agenda block durations must add up to the total duration.",
+      });
+      return z.NEVER;
+    }
+    const seconds = flexibleCount
+      ? Math.floor(remainingSeconds / flexibleCount)
+      : 0;
+    const remainder = flexibleCount ? remainingSeconds % flexibleCount : 0;
+    let flexibleIndex = 0;
+    const blockDurations = input.blocks.map(
+      (block) =>
+        block.durationMinutes ??
+        (seconds + Number(flexibleIndex++ < remainder)) / 60,
+    );
+    return { ...input, blockDurations };
+  });
+
+interface ImportRow {
+  session_id: string;
+  share_id: string | null;
+  payload_hash: string;
+  deleted_at: string | null;
+  workspace_id: string | null;
+}
+
+interface Dependencies {
+  db: Database;
+  defaultSound: () => Promise<SoundSettings>;
+  sharing: Awaited<ReturnType<typeof registerSharing>>;
+}
+
+const concurrentImport = new Error("The agenda import was already recorded.");
+
+export function installAgendaImport(
+  app: Express,
+  { db, defaultSound, sharing }: Dependencies,
+) {
+  app.get(`/api${agendaImportWorkspacesPath}`, async (_request, response) => {
+    const { id: userId } = response.locals.user as User;
+    const workspaces = await db.all<{ id: string; name: string }>(
+      "SELECT w.id,w.name FROM workspaces w JOIN workspace_members wm ON wm.workspace_id=w.id WHERE wm.user_id=$1 AND wm.role IN ('admin','editor') ORDER BY w.name,w.id",
+      [userId],
+    );
+    response.json({ workspaces });
+  });
+  app.post(`/api${agendaImportPath}`, async (request, response) => {
+    const { requestId, workspaceId, blockDurations, ...input } =
+      agendaInput.parse(request.body);
+    const { id: ownerId, locale } = response.locals.user as User;
+    if (workspaceId)
+      await workspaceAccess(db, workspaceId, ownerId, ["admin", "editor"]);
+    const [importTable, scopeColumn] = workspaceId
+      ? ["workspace_agenda_imports", "workspace_id"]
+      : ["agenda_imports", "owner_id"];
+    const scope = workspaceId ?? ownerId;
+    const fingerprint = hashToken(JSON.stringify(input));
+    const findImport = async (sql: Sql = db) =>
+      (
+        await sql.all<ImportRow>(
+          `SELECT a.session_id,a.share_id,a.payload_hash,l.deleted_at,sw.workspace_id FROM ${importTable} a LEFT JOIN session_lifecycle l ON l.session_id=a.session_id LEFT JOIN session_workspaces sw ON sw.session_id=a.session_id WHERE a.${scopeColumn}=$1 AND a.request_id=$2`,
+          [scope, requestId],
+        )
+      )[0];
+
+    const checkImport = (entry: ImportRow) => {
+      if (entry.payload_hash !== fingerprint)
+        return fail(
+          409,
+          "AGENDA_IMPORT_CONFLICT",
+          "This request already created a different agenda.",
+        );
+      if (workspaceId && workspaceId !== entry.workspace_id)
+        return fail(
+          409,
+          "AGENDA_WORKSPACE_MISMATCH",
+          "This agenda has moved to another workspace.",
+        );
+    };
+    const respondWithExisting = async (entry: ImportRow) => {
+      checkImport(entry);
+      const shareToken = await sharing.activeShareToken(
+        entry.session_id,
+        entry.share_id,
+        ownerId,
+        workspaceId,
+      );
+      if (!shareToken)
+        return fail(
+          409,
+          "AGENDA_SHARE_UNAVAILABLE",
+          "The original visitor link is no longer available.",
+        );
+      response.json({ sessionId: entry.session_id, shareToken });
+    };
+
+    const existing = await findImport();
+    if (existing) {
+      if (!existing.deleted_at) return respondWithExisting(existing);
+      checkImport(existing);
+    }
+
+    const session = createSession(ownerId, input.title, locale);
+    session.folder = input.folder;
+    session.sound = await defaultSound();
+    const day = session.days[0];
+    day.blocks = input.blocks.map((block, index) =>
+      newBlock(locale, {
+        title: block.title,
+        facilitator: block.facilitator,
+        description: block.description ?? "",
+        duration: blockDurations[index],
+      }),
+    );
+    try {
+      const share = await db.transaction(async (sql) => {
+        const candidate = workspaceId
+          ? await applyWorkspaceDefaults(sql, session, workspaceId, ownerId)
+          : sessionInputSchema.parse(session);
+        if (input.startTime) candidate.days[0].startTime = input.startTime;
+        await recordSessionFolders(sql, undefined, candidate);
+        if (existing) {
+          // Trash, restore and removal all serialize on the same session row.
+          const locked = await sql.run(
+            workspaceId
+              ? "UPDATE sessions SET version=version WHERE id=$1"
+              : "UPDATE sessions SET version=version WHERE id=$1 AND owner_id=$2",
+            workspaceId
+              ? [existing.session_id]
+              : [existing.session_id, ownerId],
+          );
+          const current = await findImport(sql);
+          if (
+            !locked ||
+            current?.session_id !== existing.session_id ||
+            !current.deleted_at
+          )
+            throw concurrentImport;
+          checkImport(current);
+        }
+        await sql.run(
+          "INSERT INTO sessions(id,owner_id,payload,version,updated_at) VALUES($1,$2,$3,$4,$5)",
+          [
+            candidate.id,
+            ownerId,
+            storedSession(candidate),
+            candidate.version,
+            candidate.updatedAt,
+          ],
+        );
+        if (workspaceId)
+          await sql.run(
+            "INSERT INTO session_workspaces(session_id,workspace_id) VALUES($1,$2)",
+            [candidate.id, workspaceId],
+          );
+        const link = await sharing.createShare(
+          sql,
+          session.id,
+          { label: locale === "fr" ? "Agenda partagé" : "Shared agenda" },
+          {
+            enabled: true,
+            mode: "visitor",
+            dayIds: [day.id],
+            pageIds: [],
+            formIds: [],
+            initialDayId: day.id,
+            allowComments: false,
+          },
+        );
+        const mapped = await sql.run(
+          `INSERT INTO ${importTable}(${scopeColumn},request_id,session_id,share_id,payload_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(${scopeColumn},request_id) DO UPDATE SET session_id=excluded.session_id,share_id=excluded.share_id WHERE ${importTable}.session_id=$6 AND ${importTable}.payload_hash=excluded.payload_hash`,
+          [
+            scope,
+            requestId,
+            session.id,
+            link.id,
+            fingerprint,
+            existing?.session_id ?? null,
+          ],
+        );
+        // Roll back the candidate session and share if a concurrent retry won.
+        if (!mapped) throw concurrentImport;
+        return link;
+      });
+      response
+        .status(201)
+        .json({ sessionId: session.id, shareToken: share.token });
+    } catch (error) {
+      if (error !== concurrentImport) throw error;
+      const winner = await findImport();
+      if (!winner || winner.deleted_at)
+        return fail(409, "AGENDA_IMPORT_CONFLICT", "Retry the agenda import.");
+      return respondWithExisting(winner);
+    }
+  });
+}

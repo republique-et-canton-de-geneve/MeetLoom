@@ -1,5 +1,35 @@
 # Manual acceptance testing
 
+## Upgrade compatibility for agenda imports — December 2, 2026
+
+In an isolated PostgreSQL 16 database, one 1.3.0 instance and two upgraded instances ran side by side under an arbitrary UID with read-only container roots. Both versions opened the existing session and its visitor link. The two upgraded instances agreed on the result of an import and its retry. All three instances read the newly imported agenda and its live timer. Restarting 1.3.0 alone against the same database preserved both sessions and their visitor links. This check used a synthetic subpath proxy configuration.
+
+## Start times on imported agendas — December 2, 2026
+
+The import exposes 14:37 in the organizer session and its visitor link and accepts both 00:00 and 23:59. The API rejects noncanonical and out-of-range times. A workspace with a 10:30 default uses 15:45 for an agenda with an explicit start and keeps 10:30 for an agenda whose request omits the time. Eleven agenda tests passed on SQLite and twelve targeted tests passed on PostgreSQL, including the existing multi-instance check.
+
+## Fixed durations on imported blocks — December 2, 2026
+
+The 60-minute import reserves five minutes each for the first and last blocks, leaving 50 minutes for 14 demos. Four demos get 3 min 35 s and ten get 3 min 34 s. The 120-minute fixture preserves a 10-minute opening and a 15-minute closing. Tests check order, the shared timer's total, unchanged retry links, fully fixed agendas, time bounds, and compatibility with older import requests. Ten agenda tests passed on SQLite and eleven targeted tests passed on PostgreSQL, including the existing multi-instance check.
+
+## Optional agenda workspaces — December 2, 2026
+
+The cross-origin browser test verified that two editors recover the same workspace agenda and visitor link. The first editor moved it to the trash and the second created its replacement. The selected workspace's folder and audience description were present. The test also exercised a personal import, a viewer and an outsider. The API regression verifies inherited defaults, editable-workspace selection, CORS scope and denial of link recovery after an agenda moves out of its workspace.
+
+## Agenda folders and recreation — December 2, 2026
+
+Regression tests first reproduced the 404 after reimporting a trashed agenda and the rejection of the new personal folder and description fields. With the fix, the same payload and account create one replacement under concurrent retries, with the original still restorable. A revoked link remains unavailable while its agenda is outside the trash. Two users can import the same review into their own folders and obtain distinct sessions and links. The PostgreSQL run passed 21 targeted tests, including concurrent requests to two application instances.
+
+In a two-origin Chrome test with a persistent SQLite fixture, the agenda and its personal folder survived an application restart. The public description contained the supplied audience text and omitted private review notes. The original remained in the trash when the same request generated its replacement.
+
+## Agenda import — December 2, 2026
+
+The new API test reproduced the missing route before implementation. It now verifies that 14 ordered topics fit exactly into 60 minutes, with two blocks of 4 min 18 s and twelve of 4 min 17 s. It also verifies presenter names, a live visitor link, consistent responses to concurrent retries, separate ownership, link renewal and revocation, and rejection of unauthorized or invalid input. The agenda import and snapshot tests passed under Node 24.22.3 on SQLite and disposable PostgreSQL. The full SQLite check passed with 478 tests successful and two skipped, both TypeScript checks and the production build. PostgreSQL passed 479 tests with one skipped.
+
+All 31 existing Chromium journeys passed. In a separate local browser check, an agenda created through the real API displayed seconds in the editor and visitor agenda. A separate visitor browser context opened Document Picture-in-Picture and followed the current block after the organizer advanced the timer. The fallback separate window was also exercised. Physical Windows window priority and capture of the floating window during a real call remain to be verified in the meeting setup.
+
+A local reverse proxy also served the real review Hub and MeetLoom together. Chromium reached the sign-in prompt, retried with the scoped MeetLoom cookie, created the agenda with the assigned presenter, and opened the live timer from a separate visitor context.
+
 ## Mail entry points — November 18, 2026
 
 The native invitation assertion first reproduced the regression: enabling `APP_PUBLIC_URL` made an account invitation created at the native URL point to the alternate Host. Synthetic SMTP tests now cover account, session and workspace invitations for new and existing accounts, password recovery, report notifications and their durable retry. Each runs with native, alternate and unrecognized Hosts; forged forwarded Host/prefix headers never become email URLs. A scheduled-mail regression keeps reminder and digest links on `APP_ORIGIN` while the alternate URL is configured. These tests use local fixtures and do not send real email or validate an external proxy.

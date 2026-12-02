@@ -1,8 +1,10 @@
 # Agent handoff
 
-Last updated: November 18, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
+Last updated: December 2, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
 
 ## Current stopping point
+
+**Agenda import, December 2, 2026.** An authenticated integration can create a timed agenda and a visitor link in a personal folder or an editable workspace. Imports preserve block order, presenters and plain-text descriptions, and accept fixed block durations and an explicit first-day start time. The API keeps repeat requests consistent by account or workspace, including after an agenda moves to the trash. SQLite and PostgreSQL regressions exercise the API. Browser checks cover the organizer and visitor flow, including the visitor's floating timer. A local upgrade and rollback using the 1.3.0 image and two updated instances verified that both versions can read legacy and imported sessions and visitor links from the same PostgreSQL database. See [Architecture](../ARCHITECTURE.md) for the API and [manual QA](manual-qa.md) for verification details. The operator can verify the published image under the configured URL and test which floating window is captured during a real meeting.
 
 **Mail links with two URLs, November 18, 2026.** Interactive invitations, password recovery and feedback notifications select only the configured URL matching the request Host. Native requests and unrecognized Hosts keep `APP_ORIGIN`; the configured alternate Host keeps its prefix. The mailer captures this selection before background work or durable enqueue, so a report retry keeps its original trusted URL. Scheduled reminders and digests stay on `APP_ORIGIN`. No database or mail-queue format changes. The regression extends `tests/public-url.test.ts` across native, alternate and forged forwarded headers, and `tests/services.test.ts` checks scheduled mail with both URLs configured.
 

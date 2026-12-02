@@ -227,6 +227,25 @@ test("gap labels are signed whole minutes", () => {
   assert.equal(durationGapLabel(75), "+1 h 15 min");
 });
 
+test("the planned duration control shows seconds without a decimal value", () => {
+  const html = renderToStaticMarkup(
+    createElement(DurationField, {
+      value: 257 / 60,
+      label: "Durée de A",
+      change: () => {},
+    }),
+  );
+  const describedBy = html.match(
+    /<input[^>]*aria-describedby="([^"]+)"[^>]*value="4"/,
+  )?.[1];
+  assert.ok(describedBy);
+  assert.ok(
+    html.includes(
+      `<span id="${describedBy}">min <span class="duration-seconds">17 s</span></span>`,
+    ),
+  );
+});
+
 test("a played block shows its actual time, the gap and the plan together", () => {
   const block = newBlock("fr", { id: "A", title: "A", duration: 12 });
   const field = createElement(DurationField, {

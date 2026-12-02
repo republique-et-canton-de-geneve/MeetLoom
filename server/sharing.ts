@@ -70,6 +70,44 @@ export async function registerSharing(
     );
   });
   const linkKey = await installationKey(db, "share-links");
+  const createShare = async (
+    sql: Sql,
+    sessionId: string,
+    input: { label: string; expiresAt?: string | null },
+    options: SharingOptions,
+  ) => {
+    const raw = token();
+    const share = {
+      id: randomUUID(),
+      label: input.label,
+      expiresAt: input.expiresAt
+        ? new Date(input.expiresAt).toISOString()
+        : null,
+      createdAt: new Date().toISOString(),
+      token: raw,
+      ...options,
+    };
+    await sql.run(
+      "INSERT INTO shares(id,session_id,label,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5,$6)",
+      [
+        share.id,
+        sessionId,
+        share.label,
+        hashToken(raw),
+        share.expiresAt,
+        share.createdAt,
+      ],
+    );
+    await sql.run("INSERT INTO share_options(share_id,payload) VALUES($1,$2)", [
+      share.id,
+      JSON.stringify(options),
+    ]);
+    await sql.run("INSERT INTO share_secrets(share_id,sealed) VALUES($1,$2)", [
+      share.id,
+      seal(linkKey, raw, share.id),
+    ]);
+    return share;
+  };
   const lockAccess = async (
     sql: Sql,
     sessionId: string,
@@ -95,6 +133,39 @@ export async function registerSharing(
       );
     await guardSessionLifecycle(sql, sessionId, { write });
     return mappedSession(row);
+  };
+  const activeShareToken = async (
+    sessionId: string,
+    shareId: string | null,
+    userId: string,
+    workspaceId?: string,
+  ) => {
+    if (!workspaceId) await accessible(sessionId, userId, ["owner"]);
+    if (!shareId) return null;
+    // Workspace editors can recover only the mapped import link while the
+    // session and their editing membership both remain in that workspace.
+    const scope = workspaceId
+      ? `AND EXISTS (
+           SELECT 1 FROM workspace_agenda_imports a
+           JOIN session_workspaces sw ON sw.session_id=a.session_id AND sw.workspace_id=a.workspace_id
+           JOIN workspace_members wm ON wm.workspace_id=a.workspace_id
+           LEFT JOIN session_lifecycle lifecycle ON lifecycle.session_id=a.session_id
+           WHERE a.workspace_id=$4 AND a.session_id=l.session_id AND a.share_id=l.id
+             AND wm.user_id=$5 AND wm.role IN ('admin','editor') AND lifecycle.deleted_at IS NULL
+         )`
+      : "";
+    const [row] = await db.all<{ options: string; sealed: string }>(
+      `SELECT o.payload AS options,k.sealed FROM shares l JOIN share_options o ON o.share_id=l.id JOIN share_secrets k ON k.share_id=l.id WHERE l.session_id=$1 AND l.id=$2 AND (l.expires_at IS NULL OR l.expires_at>$3) ${scope}`,
+      [
+        sessionId,
+        shareId,
+        new Date().toISOString(),
+        ...(workspaceId ? [workspaceId, userId] : []),
+      ],
+    );
+    return row && sharingSchema.parse(JSON.parse(row.options)).enabled
+      ? unseal(linkKey, row.sealed, shareId)
+      : null;
   };
   const resolve = async (raw: unknown, sql: Sql = db) => {
     const [row] = await sql.all<{
@@ -264,38 +335,9 @@ export async function registerSharing(
     )
       return fail(400, "INVALID_FORM", "This form does not exist.");
     await validateNonempty(session, options);
-    const raw = token(),
-      share = {
-        id: randomUUID(),
-        label: input.label,
-        expiresAt: input.expiresAt
-          ? new Date(input.expiresAt).toISOString()
-          : null,
-        createdAt: new Date().toISOString(),
-        token: raw,
-        ...options,
-      };
-    await db.transaction(async (sql) => {
+    const share = await db.transaction(async (sql) => {
       await lockAccess(sql, session.id, who(res).id, ["owner"]);
-      await sql.run(
-        "INSERT INTO shares(id,session_id,label,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5,$6)",
-        [
-          share.id,
-          session.id,
-          share.label,
-          hashToken(raw),
-          share.expiresAt,
-          share.createdAt,
-        ],
-      );
-      await sql.run(
-        "INSERT INTO share_options(share_id,payload) VALUES($1,$2)",
-        [share.id, JSON.stringify(options)],
-      );
-      await sql.run(
-        "INSERT INTO share_secrets(share_id,sealed) VALUES($1,$2)",
-        [share.id, seal(linkKey, raw, share.id)],
-      );
+      return createShare(sql, session.id, input, options);
     });
     res.status(201).json({ share });
   });
@@ -785,4 +827,5 @@ export async function registerSharing(
       res.status(201).json({ comment });
     },
   );
+  return { createShare, activeShareToken };
 }
