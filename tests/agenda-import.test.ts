@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { readConfig } from "../server/config.js";
+import { hashToken } from "../server/security.js";
 import type { Session } from "../shared/model.js";
+import { richTextToPlain, serializeRichText } from "../shared/richtext.js";
 import { harness } from "./support.js";
 
 const endpoint = "/sessions/from-agenda";
@@ -56,10 +58,10 @@ test("an imported agenda has ordered and timed blocks and a live visitor link", 
   assert.equal(visitor.body.sharing.allowComments, false);
 });
 
-test("concurrent retries reuse the same owner session and respect a revoked link", async (t) => {
+test("imports are idempotent per owner and respect revocation until the agenda is trashed", async (t) => {
   const h = await harness(t);
   await h.setup();
-  const input = agenda();
+  const input = { ...agenda(), folder: "Sprint Review Hub" };
   const requests = await Promise.all(
     Array.from({ length: 3 }, () => h.owner.request(endpoint, "POST", input)),
   );
@@ -82,6 +84,20 @@ test("concurrent retries reuse the same owner session and respect a revoked link
   assert.equal(otherImport.status, 201);
   assert.notEqual(otherImport.body.sessionId, result.sessionId);
   assert.notEqual(otherImport.body.shareToken, result.shareToken);
+  for (const [client, owned] of [
+    [h.owner, result],
+    [other, otherImport.body],
+  ] as const) {
+    const list = (await client.request("/sessions")).body.sessions;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].id, owned.sessionId);
+    assert.equal(list[0].role, "owner");
+    assert.equal(list[0].folder, input.folder);
+    assert.equal(list[0].workspaceId, undefined);
+    assert.deepEqual((await client.request("/folders")).body.folders, [
+      input.folder,
+    ]);
+  }
 
   const sharesPath = `/sessions/${result.sessionId}/shares`;
   const { shares } = (await h.owner.request(sharesPath)).body;
@@ -107,6 +123,164 @@ test("concurrent retries reuse the same owner session and respect a revoked link
   assert.equal(afterRevocation.status, 409);
   assert.equal(afterRevocation.body.code, "AGENDA_SHARE_UNAVAILABLE");
   assert.equal((await h.owner.request(sharesPath)).body.shares.length, 0);
+  assert.equal((await h.owner.request("/sessions")).body.sessions.length, 1);
+
+  const path = `/sessions/${result.sessionId}`;
+  const { session } = (await h.owner.request(path)).body;
+  assert.equal(
+    (
+      await h.owner.request(`${path}/trash`, "POST", {
+        version: session.version,
+      })
+    ).status,
+    200,
+  );
+  const replacement = await h.owner.request(endpoint, "POST", input);
+  assert.equal(replacement.status, 201);
+  assert.notEqual(replacement.body.sessionId, result.sessionId);
+  const otherReplay = await other.request(endpoint, "POST", input);
+  assert.equal(otherReplay.status, 200);
+  assert.deepEqual(otherReplay.body, otherImport.body);
+});
+
+test("an older trashed import can be recreated once without removing the original from the trash", async (t) => {
+  const h = await harness(t);
+  await h.setup();
+  const input = agenda();
+  const first = await h.owner.request(endpoint, "POST", input);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const original = first.body;
+  const [key] = await h.db.all<{ payload_hash: string }>(
+    "SELECT payload_hash FROM agenda_imports WHERE request_id=$1",
+    [input.requestId],
+  );
+  assert.equal(
+    key.payload_hash,
+    hashToken(
+      JSON.stringify({
+        title: input.title,
+        durationMinutes: input.durationMinutes,
+        blocks: input.blocks.map(({ title, facilitator }) => ({
+          title,
+          facilitator: facilitator ?? "",
+        })),
+      }),
+    ),
+    "existing imports without the new optional fields retain their fingerprint",
+  );
+  const originalPath = `/sessions/${original.sessionId}`;
+  const { session } = (await h.owner.request(originalPath)).body;
+  assert.equal(
+    (
+      await h.owner.request(`${originalPath}/trash`, "POST", {
+        version: session.version,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await h.owner.request(originalPath)).status, 404);
+  assert.equal(
+    (await h.client().request(`/public/${original.shareToken}`)).status,
+    404,
+  );
+  const changed = await h.owner.request(endpoint, "POST", {
+    ...input,
+    title: "Different agenda",
+  });
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.code, "AGENDA_IMPORT_CONFLICT");
+
+  const attempts = await Promise.all(
+    Array.from({ length: 3 }, () => h.owner.request(endpoint, "POST", input)),
+  );
+  assert.deepEqual(
+    attempts.map(({ status }) => status).sort(),
+    [200, 200, 201],
+  );
+  const replacement = attempts[0].body;
+  for (const attempt of attempts) assert.deepEqual(attempt.body, replacement);
+  assert.notEqual(replacement.sessionId, original.sessionId);
+  assert.notEqual(replacement.shareToken, original.shareToken);
+  assert.equal(
+    (await h.client().request(`/public/${replacement.shareToken}`)).status,
+    200,
+  );
+  assert.deepEqual(
+    (await h.owner.request("/sessions")).body.sessions.map(
+      ({ id }: { id: string }) => id,
+    ),
+    [replacement.sessionId],
+  );
+
+  const trash = (await h.owner.request("/trash/sessions")).body.sessions;
+  assert.deepEqual(
+    trash.map(({ id }: { id: string }) => id),
+    [original.sessionId],
+  );
+  assert.equal(
+    (
+      await h.owner.request(
+        `/trash/sessions/${original.sessionId}/restore`,
+        "POST",
+        {
+          version: trash[0].version,
+        },
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await h.owner.request(originalPath)).status, 200);
+  assert.equal(
+    (await h.client().request(`/public/${original.shareToken}`)).status,
+    200,
+  );
+  const afterRestore = await h.owner.request(endpoint, "POST", input);
+  assert.equal(afterRestore.status, 200);
+  assert.deepEqual(afterRestore.body, replacement);
+});
+
+test("imports register a personal folder and preserve audience descriptions as plain text", async (t) => {
+  const h = await harness(t);
+  await h.setup();
+  const example = agenda();
+  const description = "Public cible : Équipe A & B\nRôles : <lecteurs>";
+  const input = {
+    ...example,
+    folder: " / Sprint Review Hub / ",
+    blocks: [{ ...example.blocks[0], description }, ...example.blocks.slice(1)],
+  };
+  const created = await h.owner.request(endpoint, "POST", input);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const { sessionId, shareToken } = created.body;
+  const { session } = (await h.owner.request(`/sessions/${sessionId}`)).body;
+  assert.equal(session.folder, "Sprint Review Hub");
+  assert.equal(session.workspaceId, undefined);
+  const listing = await h.owner.request("/folders");
+  assert.deepEqual(listing.body.folders, ["Sprint Review Hub"]);
+  const visitor = await h.client().request(`/public/${shareToken}`);
+  assert.equal(visitor.status, 200);
+  const publicBlocks = visitor.body.session.days[0].blocks;
+  assert.equal(richTextToPlain(publicBlocks[0].description), description);
+  assert.equal(publicBlocks[1].description, "");
+
+  const invalid = await h.owner.request(endpoint, "POST", {
+    ...input,
+    requestId: randomUUID(),
+    folder: "Sprint Review Hub/../escape",
+  });
+  assert.equal(invalid.status, 400);
+  const richDescription = serializeRichText({
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "Markup" }] },
+    ],
+  });
+  const wrongFormat = await h.owner.request(endpoint, "POST", {
+    ...input,
+    requestId: randomUUID(),
+    blocks: [{ ...input.blocks[0], description: richDescription }],
+  });
+  assert.equal(wrongFormat.status, 400);
   assert.equal((await h.owner.request("/sessions")).body.sessions.length, 1);
 });
 

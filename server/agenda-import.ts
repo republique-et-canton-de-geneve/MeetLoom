@@ -1,9 +1,12 @@
 import type { Express } from "express";
 import { z } from "zod";
 import { createSession, newBlock } from "../shared/domain.js";
+import { folderPathSchema } from "../shared/folders.js";
 import type { SoundSettings, User } from "../shared/model.js";
+import { parseRichText } from "../shared/richtext.js";
 import { sessionInputSchema } from "../shared/validation.js";
-import type { Database } from "./db.js";
+import type { Database, Sql } from "./db.js";
+import { recordSessionFolders } from "./folders.js";
 import { fail, hashToken } from "./security.js";
 import type { registerSharing } from "./sharing.js";
 import { storedSession } from "./workspaces.js";
@@ -20,10 +23,19 @@ const agendaInput = z
         z.strictObject({
           title: z.string().trim().min(1).max(240),
           facilitator: z.string().trim().max(240).default(""),
+          description: z
+            .string()
+            .max(30_000)
+            .refine(
+              (text) => !parseRichText(text),
+              "Use a plain text description.",
+            )
+            .optional(),
         }),
       )
       .min(1)
       .max(1000),
+    folder: folderPathSchema.optional(),
   })
   .refine((input) => input.durationMinutes * 60 >= input.blocks.length, {
     path: ["durationMinutes"],
@@ -34,6 +46,7 @@ interface ImportRow {
   session_id: string;
   share_id: string | null;
   payload_hash: string;
+  deleted_at: string | null;
 }
 
 interface Dependencies {
@@ -52,10 +65,10 @@ export function installAgendaImport(
     const { requestId, ...input } = agendaInput.parse(request.body);
     const { id: ownerId, locale } = response.locals.user as User;
     const fingerprint = hashToken(JSON.stringify(input));
-    const findImport = async () =>
+    const findImport = async (sql: Sql = db) =>
       (
-        await db.all<ImportRow>(
-          "SELECT session_id,share_id,payload_hash FROM agenda_imports WHERE owner_id=$1 AND request_id=$2",
+        await sql.all<ImportRow>(
+          "SELECT a.session_id,a.share_id,a.payload_hash,l.deleted_at FROM agenda_imports a LEFT JOIN session_lifecycle l ON l.session_id=a.session_id WHERE a.owner_id=$1 AND a.request_id=$2",
           [ownerId, requestId],
         )
       )[0];
@@ -82,9 +95,14 @@ export function installAgendaImport(
     };
 
     const existing = await findImport();
-    if (existing) return respondWithExisting(existing);
+    if (
+      existing &&
+      (!existing.deleted_at || existing.payload_hash !== fingerprint)
+    )
+      return respondWithExisting(existing);
 
     const session = createSession(ownerId, input.title, locale);
+    session.folder = input.folder;
     session.sound = await defaultSound();
     const day = session.days[0];
     const totalSeconds = input.durationMinutes * 60;
@@ -100,6 +118,21 @@ export function installAgendaImport(
 
     try {
       const share = await db.transaction(async (sql) => {
+        await recordSessionFolders(sql, undefined, session);
+        if (existing) {
+          // Trash, restore and removal all serialize on the same session row.
+          const locked = await sql.run(
+            "UPDATE sessions SET version=version WHERE id=$1 AND owner_id=$2",
+            [existing.session_id, ownerId],
+          );
+          const current = await findImport(sql);
+          if (
+            !locked ||
+            current?.session_id !== existing.session_id ||
+            !current.deleted_at
+          )
+            throw concurrentImport;
+        }
         await sql.run(
           "INSERT INTO sessions(id,owner_id,payload,version,updated_at) VALUES($1,$2,$3,$4,$5)",
           [session.id, ownerId, payload, session.version, session.updatedAt],
@@ -118,12 +151,19 @@ export function installAgendaImport(
             allowComments: false,
           },
         );
-        const inserted = await sql.run(
-          "INSERT INTO agenda_imports(owner_id,request_id,session_id,share_id,payload_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(owner_id,request_id) DO NOTHING",
-          [ownerId, requestId, session.id, link.id, fingerprint],
+        const mapped = await sql.run(
+          "INSERT INTO agenda_imports(owner_id,request_id,session_id,share_id,payload_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(owner_id,request_id) DO UPDATE SET session_id=excluded.session_id,share_id=excluded.share_id WHERE agenda_imports.session_id=$6 AND agenda_imports.payload_hash=excluded.payload_hash",
+          [
+            ownerId,
+            requestId,
+            session.id,
+            link.id,
+            fingerprint,
+            existing?.session_id ?? null,
+          ],
         );
         // Roll back the candidate session and share if a concurrent retry won.
-        if (!inserted) throw concurrentImport;
+        if (!mapped) throw concurrentImport;
         return link;
       });
       response
@@ -132,7 +172,7 @@ export function installAgendaImport(
     } catch (error) {
       if (error !== concurrentImport) throw error;
       const winner = await findImport();
-      if (!winner)
+      if (!winner || winner.deleted_at)
         return fail(409, "AGENDA_IMPORT_CONFLICT", "Retry the agenda import.");
       return respondWithExisting(winner);
     }

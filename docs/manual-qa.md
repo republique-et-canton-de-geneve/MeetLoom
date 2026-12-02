@@ -1,5 +1,11 @@
 # Manual acceptance testing
 
+## Agenda folders and recreation — December 2, 2026
+
+Regression tests first reproduced the 404 after reimporting a trashed agenda and the rejection of the new personal folder and description fields. With the fix, the same payload and account create one replacement under concurrent retries, with the original still restorable. A revoked link remains unavailable while its agenda is outside the trash. Two users can import the same review into their own folders and obtain distinct sessions and links. The PostgreSQL run passed 21 targeted tests, including concurrent requests to two application instances.
+
+In a two-origin Chrome test with a persistent SQLite fixture, the agenda and its personal folder survived an application restart. The public description contained the supplied audience text and omitted private review notes. The original remained in the trash when the same request generated its replacement.
+
 ## Agenda import — December 2, 2026
 
 The new API test reproduced the missing route before implementation. It now verifies that 14 ordered topics fit exactly into 60 minutes, with two blocks of 4 min 18 s and twelve of 4 min 17 s. It also verifies presenter names, a live visitor link, consistent responses to concurrent retries, separate ownership, link renewal and revocation, and rejection of unauthorized or invalid input. The agenda import and snapshot tests passed under Node 24.22.3 on SQLite and disposable PostgreSQL. The full SQLite check passed with 478 tests successful and two skipped, both TypeScript checks and the production build. PostgreSQL passed 479 tests with one skipped.
