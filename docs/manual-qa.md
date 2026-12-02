@@ -1,5 +1,9 @@
 # Manual acceptance testing
 
+## Optional agenda workspaces — December 2, 2026
+
+The cross-origin browser test verified that two editors recover the same workspace agenda and visitor link. The first editor moved it to the trash and the second created its replacement. The selected workspace's folder and audience description were present. The test also exercised a personal import, a viewer and an outsider. The API regression verifies inherited defaults, editable-workspace selection, CORS scope and denial of link recovery after an agenda moves out of its workspace.
+
 ## Agenda folders and recreation — December 2, 2026
 
 Regression tests first reproduced the 404 after reimporting a trashed agenda and the rejection of the new personal folder and description fields. With the fix, the same payload and account create one replacement under concurrent retries, with the original still restorable. A revoked link remains unavailable while its agenda is outside the trash. Two users can import the same review into their own folders and obtain distinct sessions and links. The PostgreSQL run passed 21 targeted tests, including concurrent requests to two application instances.

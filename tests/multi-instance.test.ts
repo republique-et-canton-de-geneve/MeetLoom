@@ -78,11 +78,17 @@ test(
     });
     assert.equal(setup.status, 201);
     cookie = setup.headers.get("set-cookie")!.split(";")[0];
+    const workspaceResponse = await request(0, "/workspaces", "POST", {
+      name: "Team",
+    });
+    assert.equal(workspaceResponse.status, 201);
+    const { workspace } = await workspaceResponse.json();
     const agenda = {
       requestId: randomUUID(),
       title: "Presentation",
       durationMinutes: 60,
       folder: "Sprint Review Hub",
+      workspaceId: workspace.id,
       blocks: [{ title: "Demo" }],
     };
     const endpoint = "/sessions/from-agenda";

@@ -297,6 +297,6 @@ The server selects HTML asset URLs, browser routing, CSRF origin and cookie path
 
 The agenda import API accepts same-origin requests by default. To connect an organizer application on a separate HTTPS host under the same browser site, set `AGENDA_IMPORT_ORIGIN` in `meetloom-settings` and roll out the application. Supply one exact HTTPS origin such as `https://reviews.example.org`, with no trailing slash or path. Both OpenShift installers copy the setting from the operator environment when creating a new ConfigMap. Compose also accepts the setting.
 
-Only the JSON agenda import POST at `/api/sessions/from-agenda` and its CORS preflight accept that additional origin. The organizer application sends the request with credentials and the organizer signs in directly at the MeetLoom host. The session cookie stays scoped to that host and keeps its SameSite policy.
+The JSON import POST at `/api/sessions/from-agenda`, its CORS preflight, and the GET at `/api/sessions/from-agenda/workspaces` accept that additional origin. The organizer application sends the requests with credentials and the organizer signs in directly at the MeetLoom host. The session cookie stays scoped to that host and keeps its SameSite policy.
 
 Apply the setting and image together through the existing rolling-update process, preserving two ready replicas and `maxUnavailable: 0`. Validate both URLs before declaring completion. A deployment that cannot retain ready capacity needs operator approval before proceeding.

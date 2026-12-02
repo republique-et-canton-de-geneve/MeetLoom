@@ -138,12 +138,30 @@ export async function registerSharing(
     sessionId: string,
     shareId: string | null,
     userId: string,
+    workspaceId?: string,
   ) => {
-    await accessible(sessionId, userId, ["owner"]);
+    if (!workspaceId) await accessible(sessionId, userId, ["owner"]);
     if (!shareId) return null;
+    // Workspace editors can recover only the mapped import link while the
+    // session and their editing membership both remain in that workspace.
+    const scope = workspaceId
+      ? `AND EXISTS (
+           SELECT 1 FROM workspace_agenda_imports a
+           JOIN session_workspaces sw ON sw.session_id=a.session_id AND sw.workspace_id=a.workspace_id
+           JOIN workspace_members wm ON wm.workspace_id=a.workspace_id
+           LEFT JOIN session_lifecycle lifecycle ON lifecycle.session_id=a.session_id
+           WHERE a.workspace_id=$4 AND a.session_id=l.session_id AND a.share_id=l.id
+             AND wm.user_id=$5 AND wm.role IN ('admin','editor') AND lifecycle.deleted_at IS NULL
+         )`
+      : "";
     const [row] = await db.all<{ options: string; sealed: string }>(
-      "SELECT o.payload AS options,k.sealed FROM shares l JOIN share_options o ON o.share_id=l.id JOIN share_secrets k ON k.share_id=l.id WHERE l.session_id=$1 AND l.id=$2 AND (l.expires_at IS NULL OR l.expires_at>$3)",
-      [sessionId, shareId, new Date().toISOString()],
+      `SELECT o.payload AS options,k.sealed FROM shares l JOIN share_options o ON o.share_id=l.id JOIN share_secrets k ON k.share_id=l.id WHERE l.session_id=$1 AND l.id=$2 AND (l.expires_at IS NULL OR l.expires_at>$3) ${scope}`,
+      [
+        sessionId,
+        shareId,
+        new Date().toISOString(),
+        ...(workspaceId ? [workspaceId, userId] : []),
+      ],
     );
     return row && sharingSchema.parse(JSON.parse(row.options)).enabled
       ? unseal(linkKey, row.sealed, shareId)

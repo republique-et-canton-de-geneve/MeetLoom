@@ -58,7 +58,11 @@ import {
 } from "./backups.js";
 import { appVersion, type AppVersion } from "./version.js";
 import { registerSharing } from "./sharing.js";
-import { agendaImportPath, installAgendaImport } from "./agenda-import.js";
+import {
+  agendaImportPath,
+  agendaImportWorkspacesPath,
+  installAgendaImport,
+} from "./agenda-import.js";
 import { audit } from "./audit.js";
 import {
   publicQuotas,
@@ -304,11 +308,35 @@ async function assembleWith(db: Database, config: AppConfig) {
   app.use("/api", (request, response, next) => {
     const supplied = request.get("Origin");
     const crossSite = request.get("Sec-Fetch-Site") === "cross-site";
+    const listsAgendaWorkspaces =
+      request.method === "GET" && request.path === agendaImportWorkspacesPath;
     const importOrigin =
-      request.path === agendaImportPath ? config.agendaImportOrigin : undefined;
+      request.path === agendaImportPath || listsAgendaWorkspaces
+        ? config.agendaImportOrigin
+        : undefined;
     if (importOrigin) response.vary("Origin");
     const trustedImportOrigin =
       supplied === importOrigin && !crossSite ? importOrigin : undefined;
+    if (listsAgendaWorkspaces) {
+      if (
+        crossSite ||
+        (supplied &&
+          !trustedImportOrigin &&
+          supplied !== new URL(publicAccess(request, config).origin).origin)
+      )
+        return next(
+          new HttpError(
+            403,
+            "ORIGIN_REJECTED",
+            "The agenda workspace origin is not allowed.",
+          ),
+        );
+      if (trustedImportOrigin)
+        response.set({
+          "Access-Control-Allow-Origin": trustedImportOrigin,
+          "Access-Control-Allow-Credentials": "true",
+        });
+    }
     if (
       importOrigin &&
       request.method === "OPTIONS" &&

@@ -8,6 +8,7 @@ import { richTextToPlain, serializeRichText } from "../shared/richtext.js";
 import { harness } from "./support.js";
 
 const endpoint = "/sessions/from-agenda";
+const workspacesEndpoint = `${endpoint}/workspaces`;
 const hubOrigin = "https://hub.example.test";
 
 const agenda = () => ({
@@ -306,6 +307,158 @@ test("invalid agenda imports leave no sessions and require authentication", asyn
     assert.equal(rejected.status, 400, JSON.stringify(rejected.body));
   }
   assert.equal((await h.owner.request("/sessions")).body.sessions.length, 0);
+});
+
+test("workspace imports share one agenda with editors and enforce workspace visibility and defaults", async (t) => {
+  const h = await harness(t, { agendaImportOrigin: hubOrigin });
+  await h.setup();
+  const editor = await h.account("editor@example.test");
+  const viewer = await h.account("viewer@example.test");
+  const outsider = await h.account("outside@example.test");
+  const created = await h.owner.request("/workspaces", "POST", {
+    name: "Team",
+  });
+  assert.equal(created.status, 201);
+  const workspace = created.body.workspace;
+  for (const [member, role] of [
+    [editor, "editor"],
+    [viewer, "viewer"],
+  ] as const)
+    assert.equal(
+      (
+        await h.owner.request(`/workspaces/${workspace.id}/members`, "POST", {
+          email: member.user.email,
+          role,
+        })
+      ).status,
+      201,
+    );
+  const settings = await h.owner.request(`/workspaces/${workspace.id}`, "PUT", {
+    name: workspace.name,
+    version: workspace.version,
+    settings: { defaults: { startTime: "10:30" } },
+  });
+  assert.equal(settings.status, 200);
+
+  const headers = { Origin: hubOrigin, "Sec-Fetch-Site": "same-site" };
+  const list = await editor.client.request(
+    workspacesEndpoint,
+    "GET",
+    undefined,
+    headers,
+  );
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body.workspaces, [{ id: workspace.id, name: "Team" }]);
+  assert.equal(list.headers.get("Access-Control-Allow-Origin"), hubOrigin);
+  assert.equal(list.headers.get("Access-Control-Allow-Credentials"), "true");
+  assert.deepEqual(
+    (await h.owner.request(workspacesEndpoint)).body.workspaces,
+    list.body.workspaces,
+  );
+  for (const { client } of [viewer, outsider])
+    assert.deepEqual(
+      (await client.request(workspacesEndpoint)).body.workspaces,
+      [],
+    );
+  const anonymous = await h
+    .client()
+    .request(workspacesEndpoint, "GET", undefined, headers);
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.headers.get("Access-Control-Allow-Origin"), hubOrigin);
+  const denied = await editor.client.request(
+    workspacesEndpoint,
+    "GET",
+    undefined,
+    {
+      ...headers,
+      Origin: "https://other.example.test",
+    },
+  );
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("Access-Control-Allow-Origin"), null);
+  const unrelated = await editor.client.request(
+    "/workspaces",
+    "GET",
+    undefined,
+    headers,
+  );
+  assert.equal(unrelated.headers.get("Access-Control-Allow-Origin"), null);
+
+  const input = {
+    ...agenda(),
+    workspaceId: workspace.id,
+    folder: "Sprint Review Hub",
+  };
+  const imported = await h.owner.request(endpoint, "POST", input);
+  assert.equal(imported.status, 201, JSON.stringify(imported.body));
+  const path = `/sessions/${imported.body.sessionId}`;
+  const organizer = (await h.owner.request(path)).body;
+  assert.equal(organizer.role, "owner");
+  assert.equal(organizer.session.workspaceId, workspace.id);
+  assert.equal(organizer.session.days[0].startTime, "10:30");
+  assert.equal(organizer.session.folder, input.folder);
+  assert.deepEqual(
+    (await editor.client.request(`/folders?workspaceId=${workspace.id}`)).body
+      .folders,
+    [input.folder],
+  );
+  assert.deepEqual((await h.owner.request("/folders")).body.folders, []);
+  assert.equal((await viewer.client.request(path)).body.role, "viewer");
+  assert.equal((await outsider.client.request(path)).status, 404);
+  assert.equal(
+    (await viewer.client.request(endpoint, "POST", input)).status,
+    403,
+  );
+  assert.equal(
+    (await outsider.client.request(endpoint, "POST", input)).status,
+    404,
+  );
+  assert.equal((await editor.client.request(`${path}/shares`)).status, 403);
+  const repeated = await editor.client.request(endpoint, "POST", input);
+  assert.equal(repeated.status, 200);
+  assert.deepEqual(repeated.body, imported.body);
+
+  const personal = await h.owner.request(endpoint, "POST", {
+    ...input,
+    workspaceId: undefined,
+  });
+  assert.equal(personal.status, 201);
+  assert.notEqual(personal.body.sessionId, imported.body.sessionId);
+  assert.equal(
+    (await editor.client.request(`/sessions/${personal.body.sessionId}`))
+      .status,
+    404,
+  );
+
+  assert.equal(
+    (
+      await h.owner.request(`${path}/trash`, "POST", {
+        version: organizer.session.version,
+      })
+    ).status,
+    200,
+  );
+  const replacement = await editor.client.request(endpoint, "POST", input);
+  assert.equal(replacement.status, 201);
+  assert.notEqual(replacement.body.sessionId, imported.body.sessionId);
+  assert.notEqual(replacement.body.shareToken, imported.body.shareToken);
+  const replacementPath = `/sessions/${replacement.body.sessionId}`;
+  const shared = (await editor.client.request(replacementPath)).body;
+  assert.equal(shared.role, "owner");
+  assert.equal(shared.session.workspaceId, workspace.id);
+  assert.equal((await h.owner.request(replacementPath)).body.role, "editor");
+  assert.equal(
+    (
+      await editor.client.request(`${replacementPath}/workspace`, "PUT", {
+        workspaceId: null,
+        version: shared.session.version,
+      })
+    ).status,
+    200,
+  );
+  const moved = await h.owner.request(endpoint, "POST", input);
+  assert.equal(moved.status, 409);
+  assert.equal(moved.body.code, "AGENDA_WORKSPACE_MISMATCH");
 });
 
 test("the configured Hub origin can only preflight and post a JSON agenda with its MeetLoom session", async (t) => {

@@ -258,6 +258,9 @@ export async function installWorkspacesApi(
     await sql.run(
       "CREATE INDEX IF NOT EXISTS session_workspaces_space_idx ON session_workspaces(workspace_id)",
     );
+    await sql.run(
+      "CREATE TABLE IF NOT EXISTS workspace_agenda_imports (workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, request_id TEXT NOT NULL, session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE, share_id TEXT UNIQUE REFERENCES shares(id) ON DELETE SET NULL, payload_hash TEXT NOT NULL, PRIMARY KEY(workspace_id,request_id))",
+    );
     // Independent of invites FK: account acceptance consumes the invite atomically first.
     await sql.run(
       "CREATE TABLE IF NOT EXISTS workspace_invitations(token_hash TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,role TEXT NOT NULL,created_by TEXT NOT NULL REFERENCES users(id))",

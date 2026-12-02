@@ -4,14 +4,19 @@ import { createSession, newBlock } from "../shared/domain.js";
 import { folderPathSchema } from "../shared/folders.js";
 import type { SoundSettings, User } from "../shared/model.js";
 import { parseRichText } from "../shared/richtext.js";
-import { sessionInputSchema } from "../shared/validation.js";
+import { idSchema, sessionInputSchema } from "../shared/validation.js";
 import type { Database, Sql } from "./db.js";
 import { recordSessionFolders } from "./folders.js";
 import { fail, hashToken } from "./security.js";
 import type { registerSharing } from "./sharing.js";
-import { storedSession } from "./workspaces.js";
+import {
+  applyWorkspaceDefaults,
+  storedSession,
+  workspaceAccess,
+} from "./workspaces.js";
 
 export const agendaImportPath = "/sessions/from-agenda";
+export const agendaImportWorkspacesPath = `${agendaImportPath}/workspaces`;
 
 const agendaInput = z
   .strictObject({
@@ -36,6 +41,7 @@ const agendaInput = z
       .min(1)
       .max(1000),
     folder: folderPathSchema.optional(),
+    workspaceId: idSchema.optional(),
   })
   .refine((input) => input.durationMinutes * 60 >= input.blocks.length, {
     path: ["durationMinutes"],
@@ -47,6 +53,7 @@ interface ImportRow {
   share_id: string | null;
   payload_hash: string;
   deleted_at: string | null;
+  workspace_id: string | null;
 }
 
 interface Dependencies {
@@ -61,29 +68,55 @@ export function installAgendaImport(
   app: Express,
   { db, defaultSound, sharing }: Dependencies,
 ) {
+  app.get(`/api${agendaImportWorkspacesPath}`, async (_request, response) => {
+    const { id: userId } = response.locals.user as User;
+    const workspaces = await db.all<{ id: string; name: string }>(
+      "SELECT w.id,w.name FROM workspaces w JOIN workspace_members wm ON wm.workspace_id=w.id WHERE wm.user_id=$1 AND wm.role IN ('admin','editor') ORDER BY w.name,w.id",
+      [userId],
+    );
+    response.json({ workspaces });
+  });
   app.post(`/api${agendaImportPath}`, async (request, response) => {
-    const { requestId, ...input } = agendaInput.parse(request.body);
+    const { requestId, workspaceId, ...input } = agendaInput.parse(
+      request.body,
+    );
     const { id: ownerId, locale } = response.locals.user as User;
+    if (workspaceId)
+      await workspaceAccess(db, workspaceId, ownerId, ["admin", "editor"]);
+    const [importTable, scopeColumn] = workspaceId
+      ? ["workspace_agenda_imports", "workspace_id"]
+      : ["agenda_imports", "owner_id"];
+    const scope = workspaceId ?? ownerId;
     const fingerprint = hashToken(JSON.stringify(input));
     const findImport = async (sql: Sql = db) =>
       (
         await sql.all<ImportRow>(
-          "SELECT a.session_id,a.share_id,a.payload_hash,l.deleted_at FROM agenda_imports a LEFT JOIN session_lifecycle l ON l.session_id=a.session_id WHERE a.owner_id=$1 AND a.request_id=$2",
-          [ownerId, requestId],
+          `SELECT a.session_id,a.share_id,a.payload_hash,l.deleted_at,sw.workspace_id FROM ${importTable} a LEFT JOIN session_lifecycle l ON l.session_id=a.session_id LEFT JOIN session_workspaces sw ON sw.session_id=a.session_id WHERE a.${scopeColumn}=$1 AND a.request_id=$2`,
+          [scope, requestId],
         )
       )[0];
 
-    const respondWithExisting = async (entry: ImportRow) => {
+    const checkImport = (entry: ImportRow) => {
       if (entry.payload_hash !== fingerprint)
         return fail(
           409,
           "AGENDA_IMPORT_CONFLICT",
           "This request already created a different agenda.",
         );
+      if (workspaceId && workspaceId !== entry.workspace_id)
+        return fail(
+          409,
+          "AGENDA_WORKSPACE_MISMATCH",
+          "This agenda has moved to another workspace.",
+        );
+    };
+    const respondWithExisting = async (entry: ImportRow) => {
+      checkImport(entry);
       const shareToken = await sharing.activeShareToken(
         entry.session_id,
         entry.share_id,
         ownerId,
+        workspaceId,
       );
       if (!shareToken)
         return fail(
@@ -95,11 +128,10 @@ export function installAgendaImport(
     };
 
     const existing = await findImport();
-    if (
-      existing &&
-      (!existing.deleted_at || existing.payload_hash !== fingerprint)
-    )
-      return respondWithExisting(existing);
+    if (existing) {
+      if (!existing.deleted_at) return respondWithExisting(existing);
+      checkImport(existing);
+    }
 
     const session = createSession(ownerId, input.title, locale);
     session.folder = input.folder;
@@ -114,16 +146,21 @@ export function installAgendaImport(
         duration: (seconds + Number(index < remainder)) / 60,
       }),
     );
-    const payload = storedSession(sessionInputSchema.parse(session));
-
     try {
       const share = await db.transaction(async (sql) => {
-        await recordSessionFolders(sql, undefined, session);
+        const candidate = workspaceId
+          ? await applyWorkspaceDefaults(sql, session, workspaceId, ownerId)
+          : sessionInputSchema.parse(session);
+        await recordSessionFolders(sql, undefined, candidate);
         if (existing) {
           // Trash, restore and removal all serialize on the same session row.
           const locked = await sql.run(
-            "UPDATE sessions SET version=version WHERE id=$1 AND owner_id=$2",
-            [existing.session_id, ownerId],
+            workspaceId
+              ? "UPDATE sessions SET version=version WHERE id=$1"
+              : "UPDATE sessions SET version=version WHERE id=$1 AND owner_id=$2",
+            workspaceId
+              ? [existing.session_id]
+              : [existing.session_id, ownerId],
           );
           const current = await findImport(sql);
           if (
@@ -132,11 +169,23 @@ export function installAgendaImport(
             !current.deleted_at
           )
             throw concurrentImport;
+          checkImport(current);
         }
         await sql.run(
           "INSERT INTO sessions(id,owner_id,payload,version,updated_at) VALUES($1,$2,$3,$4,$5)",
-          [session.id, ownerId, payload, session.version, session.updatedAt],
+          [
+            candidate.id,
+            ownerId,
+            storedSession(candidate),
+            candidate.version,
+            candidate.updatedAt,
+          ],
         );
+        if (workspaceId)
+          await sql.run(
+            "INSERT INTO session_workspaces(session_id,workspace_id) VALUES($1,$2)",
+            [candidate.id, workspaceId],
+          );
         const link = await sharing.createShare(
           sql,
           session.id,
@@ -152,9 +201,9 @@ export function installAgendaImport(
           },
         );
         const mapped = await sql.run(
-          "INSERT INTO agenda_imports(owner_id,request_id,session_id,share_id,payload_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(owner_id,request_id) DO UPDATE SET session_id=excluded.session_id,share_id=excluded.share_id WHERE agenda_imports.session_id=$6 AND agenda_imports.payload_hash=excluded.payload_hash",
+          `INSERT INTO ${importTable}(${scopeColumn},request_id,session_id,share_id,payload_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(${scopeColumn},request_id) DO UPDATE SET session_id=excluded.session_id,share_id=excluded.share_id WHERE ${importTable}.session_id=$6 AND ${importTable}.payload_hash=excluded.payload_hash`,
           [
-            ownerId,
+            scope,
             requestId,
             session.id,
             link.id,
