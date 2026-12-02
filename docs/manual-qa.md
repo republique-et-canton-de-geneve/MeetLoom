@@ -1,5 +1,9 @@
 # Manual acceptance testing
 
+## Upgrade compatibility for agenda imports — December 2, 2026
+
+In an isolated PostgreSQL 16 database, one 1.3.0 instance and two upgraded instances ran side by side under an arbitrary UID with read-only container roots. Both versions opened the existing session and its visitor link. The two upgraded instances agreed on the result of an import and its retry. All three instances read the newly imported agenda and its live timer. Restarting 1.3.0 alone against the same database preserved both sessions and their visitor links. This check used a synthetic subpath proxy configuration.
+
 ## Start times on imported agendas — December 2, 2026
 
 The import exposes 14:37 in the organizer session and its visitor link and accepts both 00:00 and 23:59. The API rejects noncanonical and out-of-range times. A workspace with a 10:30 default uses 15:45 for an agenda with an explicit start and keeps 10:30 for an agenda whose request omits the time. Eleven agenda tests passed on SQLite and twelve targeted tests passed on PostgreSQL, including the existing multi-instance check.

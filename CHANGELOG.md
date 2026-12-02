@@ -4,6 +4,8 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
 ### Added
 
 - Integrations can create a timed agenda and its visitor link together, with ordered activities, optional presenters and durations displayed to the second. An installation can authorize one same-site organizer origin.
