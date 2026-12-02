@@ -9,6 +9,7 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 - Integrations can create a timed agenda and its visitor link together, with ordered activities, optional presenters and durations displayed to the second. An installation can authorize one same-site organizer origin.
 - Imported agendas can be filed in a personal folder and include plain-text activity descriptions. Repeating an import after moving its agenda to the trash creates a fresh agenda and leaves the original available to restore.
 - Agenda imports can target an editable workspace. Organizers in the same workspace can reopen the same imported agenda and reuse its visitor link.
+- Agenda imports can set fixed lengths for selected blocks and split the remaining time across the other blocks.
 
 ## [1.3.0] - 2026-11-18
 

@@ -18,11 +18,12 @@ import {
 export const agendaImportPath = "/sessions/from-agenda";
 export const agendaImportWorkspacesPath = `${agendaImportPath}/workspaces`;
 
+const minutes = z.number().int().min(1).max(1440);
 const agendaInput = z
   .strictObject({
     requestId: z.uuid().transform((id) => id.toLowerCase()),
     title: z.string().trim().min(1).max(200),
-    durationMinutes: z.number().int().min(1).max(1440),
+    durationMinutes: minutes,
     blocks: z
       .array(
         z.strictObject({
@@ -36,6 +37,7 @@ const agendaInput = z
               "Use a plain text description.",
             )
             .optional(),
+          durationMinutes: minutes.optional(),
         }),
       )
       .min(1)
@@ -43,9 +45,38 @@ const agendaInput = z
     folder: folderPathSchema.optional(),
     workspaceId: idSchema.optional(),
   })
-  .refine((input) => input.durationMinutes * 60 >= input.blocks.length, {
-    path: ["durationMinutes"],
-    message: "Allow at least one second per agenda block.",
+  .transform((input, context) => {
+    const fixedMinutes = input.blocks.reduce(
+      (total, block) => total + (block.durationMinutes ?? 0),
+      0,
+    );
+    const flexibleCount = input.blocks.filter(
+      (block) => block.durationMinutes === undefined,
+    ).length;
+    const remainingSeconds = (input.durationMinutes - fixedMinutes) * 60;
+    if (
+      flexibleCount ? remainingSeconds < flexibleCount : remainingSeconds !== 0
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["durationMinutes"],
+        message: flexibleCount
+          ? "Allow at least one second per flexible agenda block after fixed durations."
+          : "Fixed agenda block durations must add up to the total duration.",
+      });
+      return z.NEVER;
+    }
+    const seconds = flexibleCount
+      ? Math.floor(remainingSeconds / flexibleCount)
+      : 0;
+    const remainder = flexibleCount ? remainingSeconds % flexibleCount : 0;
+    let flexibleIndex = 0;
+    const blockDurations = input.blocks.map(
+      (block) =>
+        block.durationMinutes ??
+        (seconds + Number(flexibleIndex++ < remainder)) / 60,
+    );
+    return { ...input, blockDurations };
   });
 
 interface ImportRow {
@@ -77,9 +108,8 @@ export function installAgendaImport(
     response.json({ workspaces });
   });
   app.post(`/api${agendaImportPath}`, async (request, response) => {
-    const { requestId, workspaceId, ...input } = agendaInput.parse(
-      request.body,
-    );
+    const { requestId, workspaceId, blockDurations, ...input } =
+      agendaInput.parse(request.body);
     const { id: ownerId, locale } = response.locals.user as User;
     if (workspaceId)
       await workspaceAccess(db, workspaceId, ownerId, ["admin", "editor"]);
@@ -137,13 +167,12 @@ export function installAgendaImport(
     session.folder = input.folder;
     session.sound = await defaultSound();
     const day = session.days[0];
-    const totalSeconds = input.durationMinutes * 60;
-    const seconds = Math.floor(totalSeconds / input.blocks.length);
-    const remainder = totalSeconds % input.blocks.length;
     day.blocks = input.blocks.map((block, index) =>
       newBlock(locale, {
-        ...block,
-        duration: (seconds + Number(index < remainder)) / 60,
+        title: block.title,
+        facilitator: block.facilitator,
+        description: block.description ?? "",
+        duration: blockDurations[index],
       }),
     );
     try {

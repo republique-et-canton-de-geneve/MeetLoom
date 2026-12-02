@@ -59,6 +59,109 @@ test("an imported agenda has ordered and timed blocks and a live visitor link", 
   assert.equal(visitor.body.sharing.allowComments, false);
 });
 
+test("fixed opening and closing blocks reserve their time before distributing the demos", async (t) => {
+  const h = await harness(t);
+  await h.setup();
+  for (const timing of [
+    {
+      total: 60,
+      opening: 5,
+      closing: 5,
+      flexible: [215, 215, 215, 215, ...Array(10).fill(214)],
+    },
+    {
+      total: 120,
+      opening: 10,
+      closing: 15,
+      flexible: [408, 408, ...Array(12).fill(407)],
+    },
+  ]) {
+    const review = agenda();
+    const input = {
+      ...review,
+      durationMinutes: timing.total,
+      blocks: [
+        { title: "Introduction", durationMinutes: timing.opening },
+        ...review.blocks,
+        { title: "Conclusion", durationMinutes: timing.closing },
+      ],
+    };
+    const created = await h.owner.request(endpoint, "POST", input);
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const { sessionId, shareToken } = created.body;
+    const { session }: { session: Session } = (
+      await h.owner.request(`/sessions/${sessionId}`)
+    ).body;
+    const [day] = session.days;
+    assert.deepEqual(
+      day.blocks.map(({ title }) => title),
+      input.blocks.map(({ title }) => title),
+    );
+    assert.deepEqual(
+      day.blocks.map(({ duration }) => Math.round(duration * 60)),
+      [timing.opening * 60, ...timing.flexible, timing.closing * 60],
+    );
+    assert.equal(
+      (
+        await h.owner.request(`/sessions/${sessionId}/run`, "POST", {
+          action: "start",
+          dayId: day.id,
+        })
+      ).status,
+      200,
+    );
+    const visitor = await h.client().request(`/public/${shareToken}`);
+    assert.equal(visitor.body.session.run.blockId, day.blocks[0].id);
+    assert.equal(visitor.body.session.run.plannedTotal, timing.total * 60);
+    const retry = await h.owner.request(endpoint, "POST", input);
+    assert.equal(retry.status, 200);
+    assert.deepEqual(retry.body, created.body);
+  }
+});
+
+test("fully fixed agendas match their total and invalid block timings are rejected", async (t) => {
+  const h = await harness(t);
+  await h.setup();
+  const base = { ...agenda(), durationMinutes: 120 };
+  const fixed = (durationMinutes: number) => ({
+    title: "Fixed",
+    durationMinutes,
+  });
+  const valid = await h.owner.request(endpoint, "POST", {
+    ...base,
+    blocks: [fixed(15), fixed(105)],
+  });
+  assert.equal(valid.status, 201, JSON.stringify(valid.body));
+  const { session }: { session: Session } = (
+    await h.owner.request(`/sessions/${valid.body.sessionId}`)
+  ).body;
+  assert.deepEqual(
+    session.days[0].blocks.map(({ duration }) => duration),
+    [15, 105],
+  );
+
+  const flexible = { title: "Flexible" };
+  for (const blocks of [
+    [fixed(0), flexible],
+    [fixed(1.5), flexible],
+    [fixed(1441), flexible],
+    [fixed(119)], // No flexible block to receive the unallocated minute.
+    [fixed(121)],
+    [fixed(120), flexible],
+    [fixed(121), flexible],
+    [fixed(119), ...Array.from({ length: 61 }, () => flexible)],
+  ]) {
+    const invalid = await h.owner.request(endpoint, "POST", {
+      ...base,
+      requestId: randomUUID(),
+      blocks,
+    });
+    assert.equal(invalid.status, 400, JSON.stringify(invalid.body));
+    assert.equal(invalid.body.code, "VALIDATION_ERROR");
+  }
+  assert.equal((await h.owner.request("/sessions")).body.sessions.length, 1);
+});
+
 test("imports are idempotent per owner and respect revocation until the agenda is trashed", async (t) => {
   const h = await harness(t);
   await h.setup();

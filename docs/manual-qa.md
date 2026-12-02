@@ -1,5 +1,9 @@
 # Manual acceptance testing
 
+## Fixed durations on imported blocks — December 2, 2026
+
+The 60-minute import reserves five minutes each for the first and last blocks, leaving 50 minutes for 14 demos. Four demos get 3 min 35 s and ten get 3 min 34 s. The 120-minute fixture preserves a 10-minute opening and a 15-minute closing. Tests check order, the shared timer's total, unchanged retry links, fully fixed agendas, time bounds, and compatibility with older import requests. Ten agenda tests passed on SQLite and eleven targeted tests passed on PostgreSQL, including the existing multi-instance check.
+
 ## Optional agenda workspaces — December 2, 2026
 
 The cross-origin browser test verified that two editors recover the same workspace agenda and visitor link. The first editor moved it to the trash and the second created its replacement. The selected workspace's folder and audience description were present. The test also exercised a personal import, a viewer and an outsider. The API regression verifies inherited defaults, editable-workspace selection, CORS scope and denial of link recovery after an agenda moves out of its workspace.
