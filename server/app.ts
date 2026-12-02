@@ -58,6 +58,7 @@ import {
 } from "./backups.js";
 import { appVersion, type AppVersion } from "./version.js";
 import { registerSharing } from "./sharing.js";
+import { installAgendaImport } from "./agenda-import.js";
 import { audit } from "./audit.js";
 import {
   publicQuotas,
@@ -1416,7 +1417,7 @@ async function assembleWith(db: Database, config: AppConfig) {
     rateLimits: config.rateLimits,
     mail,
   });
-  await registerSharing(app, {
+  const sharing = await registerSharing(app, {
     db,
     accessible,
     synchronized,
@@ -1424,6 +1425,7 @@ async function assembleWith(db: Database, config: AppConfig) {
     quotas: publicQuotas(config.quotas),
     linkVisited: operations.linkVisited,
   });
+  installAgendaImport(app, { db, defaultSound, sharing });
   installTransfersApi(app, { db, accessible, save });
   app.get("/api/sessions/:id/members", async (request, response) => {
     const { session } = await accessible(

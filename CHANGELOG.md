@@ -4,6 +4,10 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+### Added
+
+- Same-origin integrations can create a timed agenda and its visitor link together, with ordered activities, optional presenters and durations displayed to the second.
+
 ## [1.3.0] - 2026-11-18
 
 ### Added

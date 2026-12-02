@@ -1,8 +1,10 @@
 # Agent handoff
 
-Last updated: November 18, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
+Last updated: December 2, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
 
 ## Current stopping point
+
+**Agenda import, December 2, 2026.** Same-origin clients can create an owned, timed agenda and a scoped visitor link with one authenticated request. The API preserves the supplied block order and optional facilitator names. The total is allocated in whole seconds, and the editor, minimap and visitor page show the seconds. The durable, owner-scoped request ID makes retries return the current link. If that link is unavailable, retries preserve the organizer's sharing choice. See [Architecture](../ARCHITECTURE.md) for the request contract and [manual QA](manual-qa.md) for local verification. The changes are in the working tree. The installation and real screen-sharing workflow still need verification when the two applications are deployed together.
 
 **Mail links with two URLs, November 18, 2026.** Interactive invitations, password recovery and feedback notifications select only the configured URL matching the request Host. Native requests and unrecognized Hosts keep `APP_ORIGIN`; the configured alternate Host keeps its prefix. The mailer captures this selection before background work or durable enqueue, so a report retry keeps its original trusted URL. Scheduled reminders and digests stay on `APP_ORIGIN`. No database or mail-queue format changes. The regression extends `tests/public-url.test.ts` across native, alternate and forged forwarded headers, and `tests/services.test.ts` checks scheduled mail with both URLs configured.
 

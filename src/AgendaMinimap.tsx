@@ -5,7 +5,7 @@ import { categoryColor } from "./categories";
 import { useI18n } from "./i18n";
 import { minimapItems, revealScrollTop, type MinimapItem } from "./minimap";
 import TimerMinimapProgress from "./TimerMinimapProgress";
-import { durationLabel } from "./ui";
+import { agendaDurationLabel } from "./ui";
 
 /** The day to scale in the editor sidebar. Activities inside groups and
  * parallel rooms keep their own colors inside a frame shaped like the
@@ -61,7 +61,7 @@ export default function AgendaMinimap({
       item.block.title,
       item.block.kind === "note"
         ? t("Note sans durée", "Untimed note")
-        : durationLabel(item.minutes),
+        : agendaDurationLabel(item.minutes),
       statusText(item),
     ]
       .filter(Boolean)
@@ -104,7 +104,7 @@ export default function AgendaMinimap({
           kind === "group"
             ? t("Groupe", "Group")
             : t("Activités en parallèle", "Parallel activities")
-        } ${block.title} · ${durationLabel(minutes)}`}
+        } ${block.title} · ${agendaDurationLabel(minutes)}`}
       >
         <button
           className={`minimap-rail${status === "done" ? " minimap-done" : ""}`}

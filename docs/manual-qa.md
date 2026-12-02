@@ -1,5 +1,13 @@
 # Manual acceptance testing
 
+## Agenda import — December 2, 2026
+
+The new API test reproduced the missing route before implementation. It now verifies that 14 ordered topics fit exactly into 60 minutes, with two blocks of 4 min 18 s and twelve of 4 min 17 s. It also verifies presenter names, a live visitor link, consistent responses to concurrent retries, separate ownership, link renewal and revocation, and rejection of unauthorized or invalid input. The agenda import and snapshot tests passed under Node 24.22.3 on SQLite and disposable PostgreSQL. The full SQLite check passed with 478 tests successful and two skipped, both TypeScript checks and the production build. PostgreSQL passed 479 tests with one skipped.
+
+All 31 existing Chromium journeys passed. In a separate local browser check, an agenda created through the real API displayed seconds in the editor and visitor agenda. A separate visitor browser context opened Document Picture-in-Picture and followed the current block after the organizer advanced the timer. The fallback separate window was also exercised. Physical Windows window priority and capture of the floating window during a real call remain to be verified in the meeting setup.
+
+A local reverse proxy also served the real review Hub and MeetLoom together. Chromium reached the sign-in prompt, retried with the scoped MeetLoom cookie, created the agenda with the assigned presenter, and opened the live timer from a separate visitor context.
+
 ## Mail entry points — November 18, 2026
 
 The native invitation assertion first reproduced the regression: enabling `APP_PUBLIC_URL` made an account invitation created at the native URL point to the alternate Host. Synthetic SMTP tests now cover account, session and workspace invitations for new and existing accounts, password recovery, report notifications and their durable retry. Each runs with native, alternate and unrecognized Hosts; forged forwarded Host/prefix headers never become email URLs. A scheduled-mail regression keeps reminder and digest links on `APP_ORIGIN` while the alternate URL is configured. These tests use local fixtures and do not send real email or validate an external proxy.

@@ -44,6 +44,7 @@ export const SNAPSHOT_TABLES = [
   "shares",
   "share_options",
   "share_secrets",
+  "agenda_imports",
   "versions",
   "version_metadata",
   "session_journal",

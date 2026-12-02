@@ -6,6 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import { X, Sprout, Globe2 } from "lucide-react";
+import { wholeSeconds } from "../shared/domain";
 import { useI18n } from "./i18n";
 
 export function Brand({ compact = false }: { compact?: boolean }) {
@@ -214,12 +215,21 @@ export function Loading() {
   );
 }
 export function durationLabel(duration: number) {
-  // Durations read in whole minutes, rounded down, whatever is stored.
+  // Comparisons and reports read in whole minutes, rounded down.
   const value = Math.floor(duration + 1e-9);
   return value >= 60
     ? `${Math.floor(value / 60)} h${value % 60 ? ` ${value % 60} min` : ""}`
     : `${value} min`;
 }
+
+export function agendaDurationLabel(duration: number) {
+  const seconds = wholeSeconds(duration * 60);
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  if (!remainder) return durationLabel(minutes);
+  return `${minutes ? `${durationLabel(minutes)} ` : ""}${remainder} s`;
+}
+
 /** A signed gap in whole minutes: "+3 min", "−2 min", "=". */
 export const durationGapLabel = (minutes: number) =>
   minutes === 0

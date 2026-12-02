@@ -39,6 +39,10 @@ Workspace membership and lifecycle are stored separately. `workspaceId` and `lif
 
 Related writes lock the session row before checking closure/deletion. This prevents a form response or comment from being accepted after a concurrent closure. Session, invitation, recovery, sharing, and MCP tokens must never be logged; their storage follows dedicated hashing and expiration mechanisms.
 
+Same-origin integrations can POST JSON to `/api/sessions/from-agenda` with the organizer's MeetLoom session cookie. The request accepts `requestId` (UUID), `title`, `durationMinutes` (1–1,440 whole minutes) and `blocks` (1–1,000 ordered entries with a `title` and optional `facilitator`). Allow at least one second per block. The server distributes any remaining seconds to the first blocks and creates the organizer's session and its one-day visitor link in a single transaction. The response contains `sessionId` and `shareToken`, for the editor at `/session/{sessionId}` and the visitor page at `/s/{shareToken}` under the installation's base path.
+
+A successful request returns 201. The same organizer and request ID with the original content return the current link address with 200. Reusing the ID with different content or after the original link becomes unavailable returns 409. The visitor link includes the imported titles and presenters and has comments disabled. Organizers can manage it through the standard sharing panel.
+
 ## Trust boundaries
 
 A public projection is explicitly constructed on the server. It excludes team columns, internal comments, versions, and organizational data. Links can restrict permitted content. Participant exports also use a projection before serialization; team exports require explicit action.

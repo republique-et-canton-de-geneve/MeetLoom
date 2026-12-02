@@ -29,6 +29,10 @@
   color: var(--muted);
   font-size: 11px;
 }
+.duration-seconds {
+  display: block;
+  line-height: 1;
+}
 .duration-field.invalid input,
 .clock-field[aria-invalid="true"] {
   border-color: #b63835;
