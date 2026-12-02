@@ -43,6 +43,8 @@ Same-origin integrations can POST JSON to `/api/sessions/from-agenda` with the o
 
 A successful request returns 201. The same organizer and request ID with the original content return the current link address with 200. Reusing the ID with different content or after the original link becomes unavailable returns 409. The visitor link includes the imported titles and presenters and has comments disabled. Organizers can manage it through the standard sharing panel.
 
+An installation can additionally authorize one [same-site HTTPS organizer origin](docs/deployment.md#agenda-import-from-a-sibling-origin). The JSON import and its preflight use an exact origin and route check. The MeetLoom cookie, existing origin protections for other routes and visitor link permissions retain their original scope.
+
 ## Trust boundaries
 
 A public projection is explicitly constructed on the server. It excludes team columns, internal comments, versions, and organizational data. Links can restrict permitted content. Participant exports also use a projection before serialization; team exports require explicit action.

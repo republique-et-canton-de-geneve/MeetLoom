@@ -6,7 +6,7 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ### Added
 
-- Same-origin integrations can create a timed agenda and its visitor link together, with ordered activities, optional presenters and durations displayed to the second.
+- Integrations can create a timed agenda and its visitor link together, with ordered activities, optional presenters and durations displayed to the second. An installation can authorize one same-site organizer origin.
 
 ## [1.3.0] - 2026-11-18
 

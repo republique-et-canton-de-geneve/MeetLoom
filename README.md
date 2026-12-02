@@ -28,6 +28,8 @@ Open [MeetLoom locally](http://127.0.0.1:3000), create the first account, then c
 
 Copy `.env.example` to `.env` to customize configuration. The server loads this file; variables supplied by the environment take precedence. Production requires `APP_ORIGIN` and a `BOOTSTRAP_TOKEN` for the first account. The installation screen asks for this token. An optional `APP_PUBLIC_URL` publishes the same application through a second host and path prefix behind a proxy. See the [proxy deployment contract](docs/deployment.md#second-url-behind-a-path-stripping-proxy). Never expose an uninitialized development server to the Internet.
 
+To let a same-site organizer application import agendas while using its own HTTPS host, set `AGENDA_IMPORT_ORIGIN` to its exact origin. See the [agenda import configuration](docs/deployment.md#agenda-import-from-a-sibling-origin).
+
 For development with code reloading, run these commands in two terminals:
 
 ```bash

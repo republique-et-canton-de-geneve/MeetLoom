@@ -55,6 +55,15 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
       );
     origin = url.origin;
   }
+  const agendaImportOrigin = env.AGENDA_IMPORT_ORIGIN?.trim() || undefined;
+  if (
+    agendaImportOrigin &&
+    (!agendaImportOrigin.startsWith("https://") ||
+      URL.parse(agendaImportOrigin)?.origin !== agendaImportOrigin)
+  )
+    throw new Error(
+      "AGENDA_IMPORT_ORIGIN must be one HTTPS origin without a path.",
+    );
   const app: AppConfig = {
     databaseUrl: env.DATABASE_URL || undefined,
     sqlitePath: env.SQLITE_PATH || undefined,
@@ -62,6 +71,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     publicUrl: env.APP_PUBLIC_URL?.trim()
       ? parsePublicUrl(env.APP_PUBLIC_URL.trim())
       : undefined,
+    agendaImportOrigin,
     secureCookie: boolean(env, "COOKIE_SECURE", production),
     trustProxy: integer(env, "TRUST_PROXY", 0, 0, 10),
     bootstrapToken: env.BOOTSTRAP_TOKEN?.trim() || undefined,

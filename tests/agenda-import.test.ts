@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { readConfig } from "../server/config.js";
 import type { Session } from "../shared/model.js";
 import { harness } from "./support.js";
 
 const endpoint = "/sessions/from-agenda";
+const hubOrigin = "https://hub.example.test";
 
 const agenda = () => ({
   requestId: randomUUID(),
@@ -130,4 +132,89 @@ test("invalid agenda imports leave no sessions and require authentication", asyn
     assert.equal(rejected.status, 400, JSON.stringify(rejected.body));
   }
   assert.equal((await h.owner.request("/sessions")).body.sessions.length, 0);
+});
+
+test("the configured Hub origin can only preflight and post a JSON agenda with its MeetLoom session", async (t) => {
+  const h = await harness(t, { agendaImportOrigin: hubOrigin });
+  await h.setup();
+  const headers = { Origin: hubOrigin, "Sec-Fetch-Site": "same-site" };
+  const preflight = await h.client().request(endpoint, "OPTIONS", undefined, {
+    ...headers,
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "content-type",
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), hubOrigin);
+  assert.equal(
+    preflight.headers.get("Access-Control-Allow-Credentials"),
+    "true",
+  );
+  assert.equal(preflight.headers.get("Access-Control-Allow-Methods"), "POST");
+  assert.equal(
+    preflight.headers.get("Access-Control-Allow-Headers")?.toLowerCase(),
+    "content-type",
+  );
+  assert.match(preflight.headers.get("Vary") ?? "", /\bOrigin\b/i);
+
+  for (const override of [
+    { Origin: "https://other.example.test" },
+    { "Access-Control-Request-Method": "PUT" },
+    { "Access-Control-Request-Headers": "content-type, authorization" },
+    { "Sec-Fetch-Site": "cross-site" },
+  ]) {
+    const denied = await h.client().request(endpoint, "OPTIONS", undefined, {
+      ...headers,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type",
+      ...override,
+    });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get("Access-Control-Allow-Origin"), null);
+  }
+
+  const input = agenda();
+  const anonymous = await h.client().request(endpoint, "POST", input, headers);
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.headers.get("Access-Control-Allow-Origin"), hubOrigin);
+  for (const [path, method, override] of [
+    ["/sessions", "POST", {}],
+    [endpoint, "PUT", {}],
+    [endpoint, "POST", { Origin: "https://other.example.test" }],
+    [endpoint, "POST", { "Sec-Fetch-Site": "cross-site" }],
+  ] as const) {
+    const denied = await h.owner.request(path, method, input, {
+      ...headers,
+      ...override,
+    });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get("Access-Control-Allow-Origin"), null);
+  }
+  assert.equal((await h.owner.request("/sessions")).body.sessions.length, 0);
+
+  const allowed = await h.owner.request(endpoint, "POST", input, headers);
+  assert.equal(allowed.status, 201);
+  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), hubOrigin);
+  assert.equal(allowed.headers.get("Access-Control-Allow-Credentials"), "true");
+});
+
+test("AGENDA_IMPORT_ORIGIN accepts one bare canonical HTTPS origin", () => {
+  assert.equal(readConfig({}).app.agendaImportOrigin, undefined);
+  assert.equal(
+    readConfig({ AGENDA_IMPORT_ORIGIN: hubOrigin }).app.agendaImportOrigin,
+    hubOrigin,
+  );
+  for (const origin of [
+    "*",
+    "http://hub.example.test",
+    "https://hub.example.test/",
+    "https://hub.example.test/reviews",
+    "https://hub.example.test?redirect=https://other.example.test",
+    "https://user@hub.example.test",
+    "https://hub.example.test,https://other.example.test",
+  ]) {
+    assert.throws(
+      () => readConfig({ AGENDA_IMPORT_ORIGIN: origin }),
+      /AGENDA_IMPORT_ORIGIN/,
+    );
+  }
 });

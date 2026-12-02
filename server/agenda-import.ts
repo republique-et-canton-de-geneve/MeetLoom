@@ -8,6 +8,8 @@ import { fail, hashToken } from "./security.js";
 import type { registerSharing } from "./sharing.js";
 import { storedSession } from "./workspaces.js";
 
+export const agendaImportPath = "/sessions/from-agenda";
+
 const agendaInput = z
   .strictObject({
     requestId: z.uuid().transform((id) => id.toLowerCase()),
@@ -46,7 +48,7 @@ export function installAgendaImport(
   app: Express,
   { db, defaultSound, sharing }: Dependencies,
 ) {
-  app.post("/api/sessions/from-agenda", async (request, response) => {
+  app.post(`/api${agendaImportPath}`, async (request, response) => {
     const { requestId, ...input } = agendaInput.parse(request.body);
     const { id: ownerId, locale } = response.locals.user as User;
     const fingerprint = hashToken(JSON.stringify(input));
