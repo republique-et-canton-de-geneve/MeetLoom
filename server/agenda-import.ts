@@ -4,7 +4,11 @@ import { createSession, newBlock } from "../shared/domain.js";
 import { folderPathSchema } from "../shared/folders.js";
 import type { SoundSettings, User } from "../shared/model.js";
 import { parseRichText } from "../shared/richtext.js";
-import { idSchema, sessionInputSchema } from "../shared/validation.js";
+import {
+  idSchema,
+  sessionInputSchema,
+  timeSchema,
+} from "../shared/validation.js";
 import type { Database, Sql } from "./db.js";
 import { recordSessionFolders } from "./folders.js";
 import { fail, hashToken } from "./security.js";
@@ -44,6 +48,7 @@ const agendaInput = z
       .max(1000),
     folder: folderPathSchema.optional(),
     workspaceId: idSchema.optional(),
+    startTime: timeSchema.optional(),
   })
   .transform((input, context) => {
     const fixedMinutes = input.blocks.reduce(
@@ -180,6 +185,7 @@ export function installAgendaImport(
         const candidate = workspaceId
           ? await applyWorkspaceDefaults(sql, session, workspaceId, ownerId)
           : sessionInputSchema.parse(session);
+        if (input.startTime) candidate.days[0].startTime = input.startTime;
         await recordSessionFolders(sql, undefined, candidate);
         if (existing) {
           // Trash, restore and removal all serialize on the same session row.

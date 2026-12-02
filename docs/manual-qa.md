@@ -1,5 +1,9 @@
 # Manual acceptance testing
 
+## Start times on imported agendas — December 2, 2026
+
+The import exposes 14:37 in the organizer session and its visitor link and accepts both 00:00 and 23:59. The API rejects noncanonical and out-of-range times. A workspace with a 10:30 default uses 15:45 for an agenda with an explicit start and keeps 10:30 for an agenda whose request omits the time. Eleven agenda tests passed on SQLite and twelve targeted tests passed on PostgreSQL, including the existing multi-instance check.
+
 ## Fixed durations on imported blocks — December 2, 2026
 
 The 60-minute import reserves five minutes each for the first and last blocks, leaving 50 minutes for 14 demos. Four demos get 3 min 35 s and ten get 3 min 34 s. The 120-minute fixture preserves a 10-minute opening and a 15-minute closing. Tests check order, the shared timer's total, unchanged retry links, fully fixed agendas, time bounds, and compatibility with older import requests. Ten agenda tests passed on SQLite and eleven targeted tests passed on PostgreSQL, including the existing multi-instance check.

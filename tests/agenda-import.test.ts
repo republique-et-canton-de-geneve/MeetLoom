@@ -34,6 +34,7 @@ test("an imported agenda has ordered and timed blocks and a live visitor link", 
   assert.equal(session.title, input.title);
   assert.equal(session.days.length, 1);
   const [day] = session.days;
+  assert.equal(day.startTime, "09:00");
   assert.deepEqual(
     day.blocks.map((block) => block.title),
     input.blocks.map((block) => block.title),
@@ -57,6 +58,54 @@ test("an imported agenda has ordered and timed blocks and a live visitor link", 
   assert.equal(visitor.body.session.days[0].blocks[0].facilitator, "Camille");
   assert.equal(visitor.body.sharing.initialDayId, day.id);
   assert.equal(visitor.body.sharing.allowComments, false);
+});
+
+test("an imported start time keeps the exact hour and minute on the agenda and its share", async (t) => {
+  const h = await harness(t);
+  await h.setup();
+  const input = { ...agenda(), startTime: "14:37" };
+  const created = await h.owner.request(endpoint, "POST", input);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const { sessionId, shareToken } = created.body;
+  const stored = await h.owner.request(`/sessions/${sessionId}`);
+  assert.equal(stored.body.session.days[0].startTime, "14:37");
+  const visitor = await h.client().request(`/public/${shareToken}`);
+  assert.equal(visitor.body.session.days[0].startTime, "14:37");
+  const retry = await h.owner.request(endpoint, "POST", input);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(retry.body, created.body);
+  assert.equal(
+    (await h.owner.request(endpoint, "POST", { ...input, startTime: "14:38" }))
+      .status,
+    409,
+  );
+
+  for (const startTime of ["00:00", "23:59"]) {
+    const valid = await h.owner.request(endpoint, "POST", {
+      ...input,
+      requestId: randomUUID(),
+      startTime,
+    });
+    assert.equal(valid.status, 201, JSON.stringify(valid.body));
+  }
+  for (const startTime of [
+    "9:05",
+    "09:5",
+    "24:00",
+    "14:60",
+    "14h37",
+    " 14:37",
+    null,
+    1437,
+  ]) {
+    const invalid = await h.owner.request(endpoint, "POST", {
+      ...input,
+      requestId: randomUUID(),
+      startTime,
+    });
+    assert.equal(invalid.status, 400, JSON.stringify(invalid.body));
+    assert.equal(invalid.body.code, "VALIDATION_ERROR");
+  }
 });
 
 test("fixed opening and closing blocks reserve their time before distributing the demos", async (t) => {
@@ -532,6 +581,20 @@ test("workspace imports share one agenda with editors and enforce workspace visi
       .status,
     404,
   );
+
+  const scheduled = await editor.client.request(endpoint, "POST", {
+    ...input,
+    requestId: randomUUID(),
+    startTime: "15:45",
+  });
+  assert.equal(scheduled.status, 201, JSON.stringify(scheduled.body));
+  const workspaceAgenda = await h.owner.request(
+    `/sessions/${scheduled.body.sessionId}`,
+  );
+  assert.equal(workspaceAgenda.body.session.workspaceId, workspace.id);
+  assert.equal(workspaceAgenda.body.session.days[0].startTime, "15:45");
+  const unchanged = await editor.client.request(`/workspaces/${workspace.id}`);
+  assert.equal(unchanged.body.workspace.settings.defaults.startTime, "10:30");
 
   assert.equal(
     (
