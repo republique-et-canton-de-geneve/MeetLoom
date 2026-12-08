@@ -23,6 +23,7 @@ export const agendaImportPath = "/sessions/from-agenda";
 export const agendaImportWorkspacesPath = `${agendaImportPath}/workspaces`;
 
 const minutes = z.number().int().min(1).max(1440);
+const defaultStartModeInput = z.enum(["now", "planned"]).optional();
 const agendaInput = z
   .strictObject({
     requestId: z.uuid().transform((id) => id.toLowerCase()),
@@ -113,6 +114,9 @@ export function installAgendaImport(
     response.json({ workspaces });
   });
   app.post(`/api${agendaImportPath}`, async (request, response) => {
+    const defaultStartMode = defaultStartModeInput.parse(
+      request.query.defaultStartMode,
+    );
     const { requestId, workspaceId, blockDurations, ...input } =
       agendaInput.parse(request.body);
     const { id: ownerId, locale } = response.locals.user as User;
@@ -216,6 +220,11 @@ export function installAgendaImport(
             candidate.updatedAt,
           ],
         );
+        if (defaultStartMode !== undefined)
+          await sql.run(
+            "INSERT INTO session_timer_defaults(session_id,start_mode) VALUES($1,$2)",
+            [candidate.id, defaultStartMode],
+          );
         if (workspaceId)
           await sql.run(
             "INSERT INTO session_workspaces(session_id,workspace_id) VALUES($1,$2)",

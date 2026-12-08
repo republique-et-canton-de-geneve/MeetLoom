@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
-import type { Session, Role, User } from "../shared/model.js";
+import type { Session, Role, SessionResponse, User } from "../shared/model.js";
 import { DEFAULT_SOUND, INITIAL_RUN } from "../shared/model.js";
 import {
   createSession,
@@ -1163,7 +1163,16 @@ async function assembleWith(db: Database, config: AppConfig) {
   });
   app.get("/api/sessions/:id", async (request, response) => {
     const result = await accessible(param(request, "id"), user(response).id);
-    response.json({ ...result, session: await synchronized(result.session) });
+    const [timerDefaults] = await db.all<{
+      start_mode: NonNullable<SessionResponse["defaultStartMode"]>;
+    }>("SELECT start_mode FROM session_timer_defaults WHERE session_id=$1", [
+      result.session.id,
+    ]);
+    response.json({
+      ...result,
+      session: await synchronized(result.session),
+      defaultStartMode: timerDefaults?.start_mode,
+    });
   });
   app.put("/api/sessions/:id", async (request, response) => {
     const body = z

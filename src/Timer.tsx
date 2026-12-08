@@ -32,6 +32,7 @@ import {
 import type {
   Locale,
   Session,
+  SessionResponse,
   PublicSession,
   SoundSettings,
 } from "../shared/model";
@@ -673,12 +674,14 @@ export default function Timer({
   session,
   dayId,
   canRun,
+  defaultStartMode,
   action,
   showRuns,
 }: {
   session: Session;
   dayId: string;
   canRun: boolean;
+  defaultStartMode?: SessionResponse["defaultStartMode"];
   action: (action: string, input?: Record<string, unknown>) => Promise<void>;
   /** Opens the past runs, where every run's plan and actual times stay. */
   showRuns?: () => void;
@@ -686,7 +689,7 @@ export default function Timer({
   const { t, locale } = useI18n();
   const [now, setNow] = useState(serverNow);
   const [sound, setSound] = useState(false);
-  const [startMode, setStartMode] = useState<"now" | "planned">("now");
+  const [chosenStartMode, setChosenStartMode] = useState<"now" | "planned">();
   const { floating, movable, openFloating, floatingNotice } =
     useFloatingWindow();
   const [busy, setBusy] = useState(false);
@@ -722,6 +725,10 @@ export default function Timer({
       ? plannedStartCountdownLabel(plannedStart, now, session.timezone, locale)
       : null;
   const canStartPlanned = plannedUnavailable === null;
+  const startMode =
+    chosenStartMode ??
+    (canStartPlanned ? defaultStartMode : undefined) ??
+    "now";
   useEffect(() => {
     const result = timerAudioStep(
       previous.current,
@@ -761,7 +768,9 @@ export default function Timer({
               )}
               value={startMode}
               onChange={(event) =>
-                setStartMode(event.target.value as "now" | "planned")
+                setChosenStartMode(
+                  event.target.value === "planned" ? "planned" : "now",
+                )
               }
               disabled={busy}
             >

@@ -137,6 +137,8 @@ export interface SessionSummary {
 export interface SessionResponse {
   session: Session;
   role: Role;
+  /** Initial selector value returned on reads, independent of the agenda document. */
+  defaultStartMode?: "now" | "planned";
 }
 export interface Member {
   userId: string;

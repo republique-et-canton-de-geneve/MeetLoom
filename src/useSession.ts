@@ -8,6 +8,7 @@ type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 interface SessionState {
   session: Session | null;
   role: Role;
+  defaultStartMode?: SessionResponse["defaultStartMode"];
   error: string;
   status: SaveStatus;
 }
@@ -115,6 +116,8 @@ export class SessionController {
         this.emit({
           session: result.session,
           role: result.role,
+          defaultStartMode:
+            result.defaultStartMode ?? this.state.defaultStartMode,
           status: "saved",
           error: "",
         });
@@ -136,11 +139,16 @@ export class SessionController {
   }
   private acceptRemote(result: SessionResponse): boolean {
     const draft = this.state.session;
+    const access = {
+      role: result.role,
+      // Mutations and older instances omit this creation-time preference.
+      defaultStartMode: result.defaultStartMode ?? this.state.defaultStartMode,
+    };
     if (!draft || !this.isDirty()) {
       this.base = result.session;
       this.emit({
         session: result.session,
-        role: result.role,
+        ...access,
         status: "saved",
         error: "",
       });
@@ -149,7 +157,7 @@ export class SessionController {
     if (this.conflict) {
       this.emit({
         session: { ...draft, run: result.session.run },
-        role: result.role,
+        ...access,
       });
       return false;
     }
@@ -159,7 +167,7 @@ export class SessionController {
       clearTimeout(this.timer);
       this.emit({
         session: { ...draft, run: result.session.run },
-        role: result.role,
+        ...access,
         status: "conflict",
         error: apiMessage("VERSION_CONFLICT"),
       });
@@ -168,7 +176,7 @@ export class SessionController {
     this.base = result.session;
     this.emit({
       session: merged.session,
-      role: result.role,
+      ...access,
       status: "unsaved",
       error: "",
     });
