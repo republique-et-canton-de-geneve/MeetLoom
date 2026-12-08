@@ -4,6 +4,8 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-08
+
 ### Added
 
 - An integration can preselect “From scheduled time” on newly imported agendas. The facilitator still starts the timer manually.
