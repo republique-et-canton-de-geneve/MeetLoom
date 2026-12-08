@@ -686,7 +686,7 @@ export default function Timer({
   const { t, locale } = useI18n();
   const [now, setNow] = useState(serverNow);
   const [sound, setSound] = useState(false);
-  const [startMode, setStartMode] = useState<"now" | "planned">("now");
+  const [chosenStartMode, setChosenStartMode] = useState<"now" | "planned">();
   const { floating, movable, openFloating, floatingNotice } =
     useFloatingWindow();
   const [busy, setBusy] = useState(false);
@@ -722,6 +722,10 @@ export default function Timer({
       ? plannedStartCountdownLabel(plannedStart, now, session.timezone, locale)
       : null;
   const canStartPlanned = plannedUnavailable === null;
+  const startMode =
+    chosenStartMode ??
+    (canStartPlanned ? session.defaultStartMode : undefined) ??
+    "now";
   useEffect(() => {
     const result = timerAudioStep(
       previous.current,
@@ -761,7 +765,9 @@ export default function Timer({
               )}
               value={startMode}
               onChange={(event) =>
-                setStartMode(event.target.value as "now" | "planned")
+                setChosenStartMode(
+                  event.target.value === "planned" ? "planned" : "now",
+                )
               }
               disabled={busy}
             >

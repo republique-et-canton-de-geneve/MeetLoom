@@ -1,8 +1,10 @@
 # Agent handoff
 
-Last updated: December 2, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
+Last updated: December 8, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
 
 ## Current stopping point
+
+**Timer defaults on agenda imports, December 8, 2026.** An import can request the planned-start selector as a creation preference. Personal and workspace agendas keep it when edited or reopened. The facilitator can still choose the other mode and starts the timer manually. The query leaves older imports and repeat requests compatible. Complete the MeetLoom rollout before enabling the preference in a caller. Earlier MeetLoom versions can reject edits to an agenda that stores the new preference. Local API and Chromium checks cover persistence, selection and the actual start action. See [manual QA](manual-qa.md) for evidence. The changes are prepared locally and have no release or deployment yet.
 
 **Agenda import, December 2, 2026.** An authenticated integration can create a timed agenda and a visitor link in a personal folder or an editable workspace. Imports preserve block order, presenters and plain-text descriptions, and accept fixed block durations and an explicit first-day start time. The API keeps repeat requests consistent by account or workspace, including after an agenda moves to the trash. SQLite and PostgreSQL regressions exercise the API. Browser checks cover the organizer and visitor flow, including the visitor's floating timer. A local upgrade and rollback using the 1.3.0 image and two updated instances verified that both versions can read legacy and imported sessions and visitor links from the same PostgreSQL database. See [Architecture](../ARCHITECTURE.md) for the API and [manual QA](manual-qa.md) for verification details. The operator can verify the published image under the configured URL and test which floating window is captured during a real meeting.
 

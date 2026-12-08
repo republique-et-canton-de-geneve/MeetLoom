@@ -108,6 +108,8 @@ export interface Session {
   days: Day[];
   columns: Column[];
   sound: SoundSettings;
+  /** Initial selector value on an idle timer. Starting still requires an action. */
+  defaultStartMode?: "now" | "planned";
   run: RunState;
   version: number;
   createdAt: string;

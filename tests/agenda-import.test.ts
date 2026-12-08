@@ -8,6 +8,7 @@ import { richTextToPlain, serializeRichText } from "../shared/richtext.js";
 import { harness } from "./support.js";
 
 const endpoint = "/sessions/from-agenda";
+const plannedStartEndpoint = `${endpoint}?defaultStartMode=planned`;
 const workspacesEndpoint = `${endpoint}/workspaces`;
 const hubOrigin = "https://hub.example.test";
 
@@ -32,6 +33,7 @@ test("an imported agenda has ordered and timed blocks and a live visitor link", 
   assert.equal(stored.role, "owner");
   const session: Session = stored.session;
   assert.equal(session.title, input.title);
+  assert.equal(session.defaultStartMode, undefined);
   assert.equal(session.days.length, 1);
   const [day] = session.days;
   assert.equal(day.startTime, "09:00");
@@ -58,6 +60,44 @@ test("an imported agenda has ordered and timed blocks and a live visitor link", 
   assert.equal(visitor.body.session.days[0].blocks[0].facilitator, "Camille");
   assert.equal(visitor.body.sharing.initialDayId, day.id);
   assert.equal(visitor.body.sharing.allowComments, false);
+});
+
+test("an import can preselect the planned start without starting the timer or changing existing agendas", async (t) => {
+  const h = await harness(t);
+  await h.setup();
+  const input = agenda();
+  const legacy = await h.owner.request(endpoint, "POST", input);
+  assert.equal(legacy.status, 201);
+  const replay = await h.owner.request(plannedStartEndpoint, "POST", input);
+  assert.equal(replay.status, 200);
+  assert.deepEqual(replay.body, legacy.body);
+  const legacySession = await h.owner.request(
+    `/sessions/${legacy.body.sessionId}`,
+  );
+  assert.equal(legacySession.body.session.defaultStartMode, undefined);
+
+  const optedIn = { ...agenda(), startTime: "14:37" };
+  const created = await h.owner.request(plannedStartEndpoint, "POST", optedIn);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const path = `/sessions/${created.body.sessionId}`;
+  const { session }: { session: Session } = (await h.owner.request(path)).body;
+  assert.equal(session.defaultStartMode, "planned");
+  assert.equal(session.run.status, "idle");
+  assert.equal(session.days[0].startTime, "14:37");
+  const edited = await h.owner.request(path, "PUT", {
+    version: session.version,
+    session: { ...session, title: "Renamed review" },
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(edited.body.session.defaultStartMode, "planned");
+  const implicitRetry = await h.owner.request(endpoint, "POST", optedIn);
+  assert.equal(implicitRetry.status, 200);
+  assert.deepEqual(implicitRetry.body, created.body);
+  const visitor = await h
+    .client()
+    .request(`/public/${created.body.shareToken}`);
+  assert.equal(visitor.status, 200);
+  assert.equal(visitor.body.session.defaultStartMode, undefined);
 });
 
 test("an imported start time keeps the exact hour and minute on the agenda and its share", async (t) => {
@@ -541,13 +581,14 @@ test("workspace imports share one agenda with editors and enforce workspace visi
     workspaceId: workspace.id,
     folder: "Sprint Review Hub",
   };
-  const imported = await h.owner.request(endpoint, "POST", input);
+  const imported = await h.owner.request(plannedStartEndpoint, "POST", input);
   assert.equal(imported.status, 201, JSON.stringify(imported.body));
   const path = `/sessions/${imported.body.sessionId}`;
   const organizer = (await h.owner.request(path)).body;
   assert.equal(organizer.role, "owner");
   assert.equal(organizer.session.workspaceId, workspace.id);
   assert.equal(organizer.session.days[0].startTime, "10:30");
+  assert.equal(organizer.session.defaultStartMode, "planned");
   assert.equal(organizer.session.folder, input.folder);
   assert.deepEqual(
     (await editor.client.request(`/folders?workspaceId=${workspace.id}`)).body
@@ -604,7 +645,11 @@ test("workspace imports share one agenda with editors and enforce workspace visi
     ).status,
     200,
   );
-  const replacement = await editor.client.request(endpoint, "POST", input);
+  const replacement = await editor.client.request(
+    plannedStartEndpoint,
+    "POST",
+    input,
+  );
   assert.equal(replacement.status, 201);
   assert.notEqual(replacement.body.sessionId, imported.body.sessionId);
   assert.notEqual(replacement.body.shareToken, imported.body.shareToken);
@@ -612,6 +657,7 @@ test("workspace imports share one agenda with editors and enforce workspace visi
   const shared = (await editor.client.request(replacementPath)).body;
   assert.equal(shared.role, "owner");
   assert.equal(shared.session.workspaceId, workspace.id);
+  assert.equal(shared.session.defaultStartMode, "planned");
   assert.equal((await h.owner.request(replacementPath)).body.role, "editor");
   assert.equal(
     (
