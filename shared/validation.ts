@@ -423,7 +423,6 @@ export const sessionInputSchema = z
       })
       .strict()
       .optional(),
-    defaultStartMode: z.enum(["now", "planned"]).optional(),
     run: runSchema,
     version: z.number().int().min(1),
     createdAt: isoSchema,

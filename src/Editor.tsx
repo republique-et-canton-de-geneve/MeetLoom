@@ -1978,6 +1978,7 @@ export default function Editor({
                     session={session}
                     dayId={day.id}
                     canRun={runnable}
+                    defaultStartMode={data.defaultStartMode}
                     action={data.action}
                     showRuns={() =>
                       void data.save().then((saved) => {

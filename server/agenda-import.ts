@@ -175,8 +175,6 @@ export function installAgendaImport(
     const session = createSession(ownerId, input.title, locale);
     session.folder = input.folder;
     session.sound = await defaultSound();
-    if (defaultStartMode !== undefined)
-      session.defaultStartMode = defaultStartMode;
     const day = session.days[0];
     day.blocks = input.blocks.map((block, index) =>
       newBlock(locale, {
@@ -222,6 +220,11 @@ export function installAgendaImport(
             candidate.updatedAt,
           ],
         );
+        if (defaultStartMode !== undefined)
+          await sql.run(
+            "INSERT INTO session_timer_defaults(session_id,start_mode) VALUES($1,$2)",
+            [candidate.id, defaultStartMode],
+          );
         if (workspaceId)
           await sql.run(
             "INSERT INTO session_workspaces(session_id,workspace_id) VALUES($1,$2)",

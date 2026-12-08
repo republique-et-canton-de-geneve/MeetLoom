@@ -4,6 +4,8 @@
 
 On a local same-origin setup with synthetic data, Chrome opened new personal and workspace imports with **Depuis l’heure prévue** selected and the timer idle. Saving edits and reopening kept the default. Clicking **Animer la séance** sent the planned start mode. A manually created agenda opened with **Commencer maintenant**, and retrying a legacy import kept its original agenda and visitor link. The agenda API tests passed on SQLite and a disposable PostgreSQL database.
 
+The compatibility regression inspects the stored agenda before and after an edit and timer update. The preference stays out of the agenda document and comes back on an authenticated read. The snapshot includes it separately, and visitor links and manual duplicates omit it.
+
 ## Upgrade compatibility for agenda imports — December 2, 2026
 
 In an isolated PostgreSQL 16 database, one 1.3.0 instance and two upgraded instances ran side by side under an arbitrary UID with read-only container roots. Both versions opened the existing session and its visitor link. The two upgraded instances agreed on the result of an import and its retry. All three instances read the newly imported agenda and its live timer. Restarting 1.3.0 alone against the same database preserved both sessions and their visitor links. This check used a synthetic subpath proxy configuration.

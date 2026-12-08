@@ -32,6 +32,7 @@ import {
 import type {
   Locale,
   Session,
+  SessionResponse,
   PublicSession,
   SoundSettings,
 } from "../shared/model";
@@ -673,12 +674,14 @@ export default function Timer({
   session,
   dayId,
   canRun,
+  defaultStartMode,
   action,
   showRuns,
 }: {
   session: Session;
   dayId: string;
   canRun: boolean;
+  defaultStartMode?: SessionResponse["defaultStartMode"];
   action: (action: string, input?: Record<string, unknown>) => Promise<void>;
   /** Opens the past runs, where every run's plan and actual times stay. */
   showRuns?: () => void;
@@ -724,7 +727,7 @@ export default function Timer({
   const canStartPlanned = plannedUnavailable === null;
   const startMode =
     chosenStartMode ??
-    (canStartPlanned ? session.defaultStartMode : undefined) ??
+    (canStartPlanned ? defaultStartMode : undefined) ??
     "now";
   useEffect(() => {
     const result = timerAudioStep(
