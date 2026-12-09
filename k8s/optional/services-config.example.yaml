@@ -8,6 +8,7 @@ data:
   OIDC_ISSUER: https://identity.internal.example.org/realms/organisation
   OIDC_CLIENT_ID: meetloom
   OIDC_ACCOUNT_POLICY: existing
+  OIDC_AUTO_LOGIN: "false"
   SMTP_HOST: smtp.internal.example.org
   SMTP_PORT: "587"
   SMTP_SECURE: "false"

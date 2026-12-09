@@ -62,8 +62,11 @@ async function begin(h: Awaited<ReturnType<typeof harness>>) {
   const result = await h.client().request("/auth/oidc/start", "POST", {});
   assert.equal(result.status, 200, JSON.stringify(result.body));
   const state = new URL(result.body.url).searchParams.get("state")!,
-    cookie = result.headers.get("set-cookie")!.split(";")[0];
-  return { state, cookie };
+    cookies = result.headers.getSetCookie().map((value) => value.split(";")[0]);
+  const cookie =
+    cookies.find((value) => value.startsWith(`meetloom_oidc_${state}=`)) ??
+    cookies[0];
+  return { state, cookie, cookies };
 }
 async function callback(
   h: Awaited<ReturnType<typeof harness>>,
@@ -82,12 +85,37 @@ function authCookie(response: Response) {
     ?.split(";")[0];
 }
 
+test("automatic organizational sign-in is a public opt-in for configured OIDC", async (t) => {
+  const env = {
+    APP_ORIGIN: origin,
+    OIDC_ISSUER: oidc.issuer,
+    OIDC_CLIENT_ID: oidc.clientId,
+    OIDC_CLIENT_SECRET: oidc.clientSecret,
+  };
+  const disabled = await harness(t, {
+    oidc: readConfig({ OIDC_AUTO_LOGIN: "true" }).app.oidc,
+  });
+  assert.equal(
+    (await disabled.client().request("/auth/status")).body.oidcAutoLogin,
+    false,
+  );
+  const enabled = await harness(t, {
+    oidc: readConfig({ ...env, OIDC_AUTO_LOGIN: "true" }).app.oidc,
+    oidcAdapter: provider().adapter,
+  });
+  const status = (await enabled.client().request("/auth/status")).body;
+  assert.equal(status.oidcAutoLogin, true);
+  assert.equal(status.oidcEnabled, true);
+  assert.equal(JSON.stringify(status).includes(oidc.clientSecret), false);
+});
+
 test("OIDC binds a verified existing account, consumes browser-bound flows once, and never exposes provider secrets", async (t) => {
   const p = provider(),
     h = await harness(t, { oidc, oidcAdapter: p.adapter });
   const owner = await h.setup();
   const status = (await h.client().request("/auth/status")).body;
   assert.equal(status.oidcEnabled, true);
+  assert.equal(status.oidcAutoLogin, false);
   assert.equal(JSON.stringify(status).includes("server-only-secret"), false);
   const flow = await begin(h),
     [stored] = await h.db.all<any>("SELECT * FROM oidc_flows");
@@ -111,6 +139,67 @@ test("OIDC binds a verified existing account, consumes browser-bound flows once,
   assert.equal(authCookie(replay), undefined);
   assert.equal(p.exchanges, 1);
   assert.equal((await h.db.all("SELECT * FROM oidc_flows")).length, 0);
+});
+
+test("OIDC can finish two pending sign-ins in a shared browser", async (t) => {
+  const p = provider(),
+    h = await harness(t, { oidc, oidcAdapter: p.adapter });
+  await h.setup();
+  const first = await begin(h),
+    second = await begin(h);
+  const cookieName = (value: string) => value.split("=")[0];
+  const jar = new Map<string, string>();
+  for (const cookie of [...first.cookies, ...second.cookies])
+    jar.set(cookieName(cookie), cookie);
+  const header = () => [...jar.values()].join("; ");
+
+  const acceptedFirst = await callback(h, first, header());
+  assert.equal(acceptedFirst.headers.get("location"), "/");
+  for (const value of acceptedFirst.headers.getSetCookie()) {
+    if (!value.startsWith("meetloom_oidc")) continue;
+    assert.equal(cookieName(value), cookieName(first.cookie));
+    jar.delete(cookieName(value));
+  }
+  assert.equal(jar.has(cookieName(first.cookie)), false);
+  assert.equal(jar.has(cookieName(second.cookie)), true);
+  assert.equal(
+    (await callback(h, second, header())).headers.get("location"),
+    "/",
+  );
+  assert.equal(p.exchanges, 2);
+});
+
+test("OIDC uses legacy binding only when the per-flow cookie is absent", async (t) => {
+  const p = provider(),
+    h = await harness(t, { oidc, oidcAdapter: p.adapter });
+  await h.setup();
+  const flow = await begin(h);
+  const legacy = flow.cookies.find((value) =>
+    value.startsWith("meetloom_oidc="),
+  );
+  assert.ok(legacy);
+  assert.notEqual(flow.cookie, legacy);
+
+  const malformed = await fetch(
+    `${h.base}/api/auth/oidc/callback?state=${flow.state}&state=${flow.state}&code=test-code`,
+    { headers: { Cookie: flow.cookies.join("; ") }, redirect: "manual" },
+  );
+  assert.equal(malformed.headers.get("location"), "/?authError=OIDC_FAILED");
+  assert.deepEqual(malformed.headers.getSetCookie(), []);
+
+  const conflict = await callback(
+    h,
+    flow,
+    `${legacy}; ${flow.cookie}; ${flow.cookie}`,
+  );
+  assert.equal(conflict.headers.get("location"), "/?authError=OIDC_FAILED");
+  assert.deepEqual(conflict.headers.getSetCookie(), []);
+  assert.equal(p.exchanges, 0);
+
+  const accepted = await callback(h, flow, legacy);
+  assert.equal(accepted.headers.get("location"), "/");
+  assert.ok(authCookie(accepted));
+  assert.equal(p.exchanges, 1);
 });
 
 test("OIDC rejects unverified/unknown identities, recycled subjects, expired state and disabled accounts", async (t) => {
@@ -207,6 +296,60 @@ test("OIDC invited policy consumes workspace invitation atomically and creates o
       ])
     ).length,
     0,
+  );
+});
+
+test("OIDC automatic policy provisions a verified identity once without an invitation", async (t) => {
+  const p = provider();
+  const { app } = readConfig({
+    APP_ORIGIN: origin,
+    OIDC_ISSUER: oidc.issuer,
+    OIDC_CLIENT_ID: oidc.clientId,
+    OIDC_CLIENT_SECRET: oidc.clientSecret,
+    OIDC_ACCOUNT_POLICY: "automatic",
+  });
+  const h = await harness(t, { oidc: app.oidc, oidcAdapter: p.adapter });
+  await h.setup();
+  const email = "new-member@example.test";
+  const claims = { sub: "new-member", email, name: "New member" };
+  p.set({ ...claims, email_verified: false });
+  assert.equal(
+    (await callback(h, await begin(h))).headers.get("location"),
+    "/?authError=OIDC_FAILED",
+  );
+  assert.deepEqual(
+    await h.db.all("SELECT id FROM users WHERE email=$1", [email]),
+    [],
+  );
+  p.set({ ...claims, email_verified: true });
+  const first = await begin(h);
+  const second = await begin(h);
+  for (const result of await Promise.all([
+    callback(h, first),
+    callback(h, second),
+  ]))
+    assert.equal(result.headers.get("location"), "/");
+  const users = await h.db.all<{ id: string; is_admin: number }>(
+    "SELECT id, is_admin FROM users WHERE email=$1",
+    [email],
+  );
+  assert.equal(users.length, 1);
+  assert.equal(users[0].is_admin, 0);
+  assert.deepEqual(
+    await h.db.all(
+      "SELECT workspace_id FROM workspace_members WHERE user_id=$1",
+      [users[0].id],
+    ),
+    [],
+  );
+  assert.deepEqual(
+    (
+      await h.db.all<{ user_id: string }>(
+        "SELECT user_id FROM oidc_identities WHERE issuer=$1 AND subject=$2",
+        [oidc.issuer, claims.sub],
+      )
+    ).map(({ user_id }) => user_id),
+    [users[0].id],
   );
 });
 

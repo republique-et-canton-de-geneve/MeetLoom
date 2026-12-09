@@ -186,8 +186,17 @@ test("alternate OIDC callbacks stay bound to the selected URL and native SMTP li
   );
   assert.equal(started.status, 200);
   assert.equal(authorize!.redirectUri, `${publicUrl}/api/auth/oidc/callback`);
-  const cookie = started.headers.get("set-cookie")!.split(";")[0];
-  assert.match(started.headers.get("set-cookie")!, /Path=\/meetloom\//);
+  const bindings = started.headers.getSetCookie();
+  assert.equal(bindings.length, 2);
+  for (const binding of bindings) {
+    assert.match(binding, /Path=\/meetloom\//);
+    assert.match(binding, /HttpOnly/);
+    assert.match(binding, /SameSite=Lax/);
+    assert.match(binding, /Max-Age=600/);
+  }
+  const cookie = bindings
+    .find((binding) => binding.includes(`meetloom_oidc_${authorize!.state}=`))!
+    .split(";")[0];
   const wrongHost = await fetch(
     `${h.base}/api/auth/oidc/callback?state=${authorize!.state}&code=test`,
     { headers: { Cookie: cookie }, redirect: "manual" },

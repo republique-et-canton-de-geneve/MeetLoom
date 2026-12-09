@@ -577,6 +577,7 @@ async function assembleWith(db: Database, config: AppConfig) {
       aiEnabled: !!config.ai?.baseUrl,
       requiresBootstrapToken: !!config.bootstrapToken,
       oidcEnabled: !!config.oidc,
+      oidcAutoLogin: config.oidc?.autoLogin === true,
       passwordResetEnabled: !!config.mail,
     });
   });

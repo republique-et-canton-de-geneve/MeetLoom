@@ -1,5 +1,9 @@
 # Manual acceptance testing
 
+## Automatic organizational sign-in — December 9, 2026
+
+All 37 Chromium journeys passed, including the six SSO cases with a simulated provider. The form stays unmounted during automatic sign-in, failure and logout do not retry, and the native and proxy URLs restore private deep links. The service tests check concurrent first sign-ins that create one account and overlapping flows in the same browser. A real existing account also signed in automatically against a development identity provider. Check first-time account creation against the provider before enabling it on an installation. The local test image reused its existing runtime with a read-only root and an arbitrary UID. The build used cached Vite 8.3.8 because the registry request for the locked 8.4.1 timed out.
+
 ## Timer default for agenda imports — December 8, 2026
 
 On a local same-origin setup with synthetic data, Chrome opened new personal and workspace imports with **Depuis l’heure prévue** selected and the timer idle. Saving edits and reopening kept the default. Clicking **Animer la séance** sent the planned start mode. A manually created agenda opened with **Commencer maintenant**, and retrying a legacy import kept its original agenda and visitor link. The agenda API tests passed on SQLite and a disposable PostgreSQL database.

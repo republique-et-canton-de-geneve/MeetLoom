@@ -4,6 +4,17 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-09
+
+### Added
+
+- Installations using OIDC can start organizational sign-in automatically for signed-out users.
+- An optional OIDC account policy creates a standard account at the first verified organizational sign-in.
+
+### Fixed
+
+- Simultaneous organizational sign-ins can finish independently, and dashboard links preserve their selected workspace after sign-in.
+
 ## [1.5.0] - 2026-12-08
 
 ### Added

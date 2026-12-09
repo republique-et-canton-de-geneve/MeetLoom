@@ -53,6 +53,13 @@ import { sessionNeedsClosing } from "../shared/lifecycle";
 import { api, post, ApiError } from "./api";
 import { useI18n } from "./i18n";
 import {
+  automaticOidcSignInAllowed,
+  discardFailedOidcReturn,
+  suppressAutomaticOidcSignIn,
+  takeOidcReturn,
+} from "./oidc-sign-in";
+import AutomaticOrganizationSignIn from "./AutomaticOrganizationSignIn";
+import {
   Avatar,
   Brand,
   durationLabel,
@@ -127,6 +134,7 @@ type AuthStatus = {
   aiEnabled: boolean;
   requiresBootstrapToken?: boolean;
   oidcEnabled?: boolean;
+  oidcAutoLogin?: boolean;
   passwordResetEnabled?: boolean;
   signupEnabled?: boolean;
   signupDomains?: string[];
@@ -162,10 +170,27 @@ function AppRoutes() {
   }, []);
   const refresh = () =>
     api<AuthStatus>("/auth/status")
-      .then(setAuth)
+      .then(async (next) => {
+        if (next.user) {
+          const target = takeOidcReturn();
+          const controller = navigation.current;
+          if (target && controller) {
+            try {
+              // Dashboard initializes its workspace from the URL on mount.
+              // Restore it before publishing auth, including query-only returns.
+              if (!(await controller.replace(target)))
+                await controller.navigate(target);
+            } catch {
+              // A destination is advisory: a refused navigation must not
+              // discard a valid sign-in or bypass the navigation guards.
+            }
+          }
+        }
+        setAuth(next);
+      })
       .catch((e) => setError(e.message));
   useEffect(() => {
-    refresh();
+    discardFailedOidcReturn();
     const controller = browserNavigation((url) => {
       const next = appPathname(new URL(url).pathname);
       if (!next.startsWith("/account")) lastPage = next;
@@ -174,6 +199,7 @@ function AppRoutes() {
     });
     navigation.current = controller;
     const stop = controller.start();
+    refresh();
     return () => {
       stop();
       navigation.current = null;
@@ -240,6 +266,7 @@ function AppRoutes() {
       </QuickMeeting>,
     );
   const logout = async () => {
+    suppressAutomaticOidcSignIn();
     await post("/auth/logout");
     navigate("/");
     refresh();
@@ -279,15 +306,43 @@ function AppRoutes() {
   );
 }
 
-function AuthScreen({
-  auth,
-  onSuccess,
-  inviteToken,
-}: {
+type AuthScreenProps = {
   auth: AuthStatus;
   onSuccess: () => void;
   inviteToken?: string;
-}) {
+};
+
+function AuthScreen(props: AuthScreenProps) {
+  const [automatic, setAutomatic] = useState(
+    () =>
+      !props.auth.needsSetup &&
+      !props.inviteToken &&
+      props.auth.oidcEnabled === true &&
+      props.auth.oidcAutoLogin === true &&
+      automaticOidcSignInAllowed(),
+  );
+  const [signInError, setSignInError] = useState("");
+  const failed = useCallback((message: string) => {
+    setSignInError(message);
+    setAutomatic(false);
+  }, []);
+  return automatic &&
+    !props.auth.needsSetup &&
+    !props.inviteToken &&
+    props.auth.oidcEnabled === true &&
+    props.auth.oidcAutoLogin === true ? (
+    <AutomaticOrganizationSignIn onFailure={failed} />
+  ) : (
+    <ManualAuthScreen {...props} signInError={signInError} />
+  );
+}
+
+function ManualAuthScreen({
+  auth,
+  onSuccess,
+  inviteToken,
+  signInError,
+}: AuthScreenProps & { signInError: string }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -537,6 +592,7 @@ function AuthScreen({
             <Suspense fallback={<Loading />}>
               <AccountAccessOptions
                 oidcEnabled={auth.oidcEnabled}
+                signInError={signInError}
                 passwordResetEnabled={auth.passwordResetEnabled}
               />
             </Suspense>

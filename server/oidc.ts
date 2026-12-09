@@ -10,7 +10,8 @@ export interface OidcConfig {
   issuer: string;
   clientId: string;
   clientSecret: string;
-  accountPolicy: "existing" | "invited";
+  accountPolicy: "existing" | "invited" | "automatic";
+  autoLogin?: boolean;
 }
 type Flow = {
   stateHash: string;
@@ -173,10 +174,13 @@ export async function installOidcApi(
         ],
       );
     });
-    response.cookie(cookie.name, binding, {
+    const bindingOptions = {
       ...cookie.options,
       maxAge: 10 * 60 * 1000,
-    });
+    };
+    response.cookie(`${cookie.name}_${state}`, binding, bindingOptions);
+    // An older replica may still handle the callback during a rolling update.
+    response.cookie(cookie.name, binding, bindingOptions);
     response.json({ url });
   });
   app.get("/api/auth/oidc/callback", ...limiter, async (request, response) => {
@@ -188,22 +192,28 @@ export async function installOidcApi(
       secureCookie,
       "oidc",
     );
-    response.clearCookie(cookieName, cookieOptions);
     try {
+      if (request.originalUrl.length > 12000)
+        throw new Error("Invalid callback");
       const state = z
-          .string()
-          .regex(/^[A-Za-z0-9_-]{43}$/)
-          .parse(request.query.state),
-        binding = (request.get("Cookie") ?? "")
-          .split(";")
-          .map((part) => part.trim())
-          .find((part) => part.startsWith(`${cookieName}=`))
-          ?.slice(cookieName.length + 1);
-      if (
-        !binding ||
-        !/^[A-Za-z0-9_-]{43}$/.test(binding) ||
-        request.originalUrl.length > 12000
-      )
+        .string()
+        .regex(/^[A-Za-z0-9_-]{43}$/)
+        .parse(request.query.state);
+      const cookies = (request.get("Cookie") ?? "")
+        .split(";")
+        .map((part) => part.trim());
+      const valuesFor = (name: string) =>
+        cookies
+          .filter((part) => part.startsWith(`${name}=`))
+          .map((part) => part.slice(name.length + 1));
+      const flowCookieName = `${cookieName}_${state}`;
+      const flowValues = valuesFor(flowCookieName);
+      // An older replica may have started this flow. An invalid or duplicate
+      // per-flow cookie must never fall back to the shared legacy binding.
+      const bindingCookieName = flowValues.length ? flowCookieName : cookieName;
+      const values = flowValues.length ? flowValues : valuesFor(cookieName);
+      const [binding] = values;
+      if (values.length !== 1 || !/^[A-Za-z0-9_-]{43}$/.test(binding))
         throw new Error("Invalid callback");
       const flow = await db.transaction(async (sql) => {
         const bindingHash = hashToken(
@@ -223,6 +233,8 @@ export async function installOidcApi(
           throw new Error("Invalid callback");
         return row;
       });
+      // A failed lookup must leave other in-progress sign-ins alone.
+      response.clearCookie(bindingCookieName, cookieOptions);
       const callback = new URL(redirectUri);
       callback.search = request.originalUrl.includes("?")
         ? request.originalUrl.slice(request.originalUrl.indexOf("?"))
@@ -236,8 +248,7 @@ export async function installOidcApi(
       if (!claims.sub || claims.sub.length > 255)
         throw new Error("Invalid subject");
       const now = new Date().toISOString();
-      // Random local password is deliberately unknowable for accounts created
-      // through an invitation; recovery can later establish a local password.
+      // Accounts created through OIDC can establish a local password through recovery.
       const randomPassword = await hashPassword(token());
       const raw = await db.transaction(async (sql) => {
         // Serialize first identity binding and invite consumption across PostgreSQL requests.
@@ -257,7 +268,7 @@ export async function installOidcApi(
           );
           userId = existing?.id;
           if (!userId) {
-            if (config.accountPolicy !== "invited")
+            if (config.accountPolicy === "existing")
               throw new Error("Account invitation required");
             const [invite] = await sql.all<{
               token_hash: string;
@@ -266,26 +277,28 @@ export async function installOidcApi(
               "SELECT token_hash,name FROM invites WHERE email=$1 AND expires_at>$2 ORDER BY expires_at DESC LIMIT 1",
               [email, Date.now()],
             );
-            if (
-              !invite ||
-              !(await sql.run(
+            const consumedInvite =
+              invite &&
+              (await sql.run(
                 "DELETE FROM invites WHERE token_hash=$1 AND expires_at>$2",
                 [invite.token_hash, Date.now()],
               ))
-            )
+                ? invite
+                : undefined;
+            if (!consumedInvite && config.accountPolicy === "invited")
               throw new Error("Account invitation required");
             userId = randomUUID();
             const displayName = (
               claims.name?.trim() ||
-              invite.name ||
+              consumedInvite?.name ||
               email
             ).slice(0, 120);
             await sql.run(
               "INSERT INTO users(id,email,name,locale,password,is_admin,created_at) VALUES($1,$2,$3,$4,$5,0,$6)",
               [userId, email, displayName, "fr", randomPassword, now],
             );
-            if (acceptInvite)
-              await acceptInvite(sql, invite.token_hash, userId);
+            if (acceptInvite && consumedInvite)
+              await acceptInvite(sql, consumedInvite.token_hash, userId);
           }
           if (
             (

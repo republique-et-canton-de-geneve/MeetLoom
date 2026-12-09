@@ -45,7 +45,7 @@ Open [the Vite server](http://127.0.0.1:5173). If `APP_ORIGIN` is set during dev
 - Workspaces with administrators, editors, viewers, and guests limited to selected sessions; a logo and defaults for new sessions, columns, categories, pages, forms, sounds, and exports.
 - Multi-day agendas; rich text, tasks and materials, categories, assignees, nested groups, notes, and parallel tracks. Move, duplicate, undo/redo, copy or transfer between sessions, and lock start times with overlap warnings.
 - Reorderable, resizable columns, separate time/duration and description layouts, editor visibility, and **team** or **team & visitors** audiences. Presenter notes are private by default.
-- Local accounts, profiles and preferences, administration, invitations, and session roles. Optional OIDC sign-in and SMTP recovery remain disabled until configured.
+- Local accounts, profiles and preferences, administration, invitations, and session roles. Optional OIDC sign-in supports automatic redirection with `OIDC_AUTO_LOGIN=true`. OIDC sign-in and SMTP recovery remain disabled until configured.
 - An account and administration page: current activity before an update, backups and encrypted data transfer, an announcement banner for everyone, problem reports and ideas from users (forwardable to GitHub issues from the administrator's browser), and the server logs of every pod.
 - Presence, merging of independent changes, explicit conflict resolution, threaded comments, and mentions. Named versions, a readable activity log, day restoration/copying, and recovery of deleted items for 72 hours.
 - Pages and forms, responses, exports, and optional AI summaries. Publication links are revocable and response privacy is enforced on the server.
