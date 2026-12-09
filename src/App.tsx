@@ -170,11 +170,27 @@ function AppRoutes() {
   }, []);
   const refresh = () =>
     api<AuthStatus>("/auth/status")
-      .then(setAuth)
+      .then(async (next) => {
+        if (next.user) {
+          const target = takeOidcReturn();
+          const controller = navigation.current;
+          if (target && controller) {
+            try {
+              // Dashboard initializes its workspace from the URL on mount.
+              // Restore it before publishing auth, including query-only returns.
+              if (!(await controller.replace(target)))
+                await controller.navigate(target);
+            } catch {
+              // A destination is advisory: a refused navigation must not
+              // discard a valid sign-in or bypass the navigation guards.
+            }
+          }
+        }
+        setAuth(next);
+      })
       .catch((e) => setError(e.message));
   useEffect(() => {
     discardFailedOidcReturn();
-    refresh();
     const controller = browserNavigation((url) => {
       const next = appPathname(new URL(url).pathname);
       if (!next.startsWith("/account")) lastPage = next;
@@ -183,16 +199,12 @@ function AppRoutes() {
     });
     navigation.current = controller;
     const stop = controller.start();
+    refresh();
     return () => {
       stop();
       navigation.current = null;
     };
   }, []);
-  useEffect(() => {
-    if (!auth?.user?.id) return;
-    const target = takeOidcReturn();
-    if (target) void navigation.current?.navigate(target);
-  }, [auth?.user?.id]);
   const publicToken = path.match(/^\/s\/([^/]+)$/)?.[1];
   if (publicToken) return <PublicAgenda token={publicToken} />;
   const formToken = path.match(/^\/f\/([^/]+)$/)?.[1];

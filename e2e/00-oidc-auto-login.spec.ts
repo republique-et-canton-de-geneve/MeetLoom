@@ -152,6 +152,61 @@ test("explicit logout stays signed out after a reload", async ({ page }) => {
   expect(state.starts).toBe(0);
 });
 
+test("organization sign-in restores the dashboard workspace before its first authenticated render", async ({
+  page,
+  baseURL,
+}) => {
+  const state = await authentication(page, true);
+  const root = `${baseURL!.replace("127.0.0.1", "localhost")}/meetloom/`;
+  const target = `${root}?workspace=personal`;
+  await page.addInitScript((userId) => {
+    localStorage.setItem(`meetloom.workspace.${userId}`, "all");
+    const paints: string[] = [];
+    Object.assign(window, { oidcWorkspacePaints: paints });
+    new MutationObserver(() => {
+      const selector = document.querySelector<HTMLSelectElement>(
+        "#workspace-switcher",
+      );
+      if (selector) paints.push(selector.value);
+    }).observe(document, { childList: true, subtree: true, attributes: true });
+  }, user.id);
+  await page.route("**/api/sessions", (route) =>
+    route.fulfill({ json: { sessions: [] } }),
+  );
+  await page.route("**/api/workspaces", (route) =>
+    route.fulfill({ json: { workspaces: [] } }),
+  );
+  await page.route("**/api/folders*", (route) =>
+    route.fulfill({ json: { version: 0, folders: [], editable: false } }),
+  );
+  await page.unroute("**/api/auth/oidc/start");
+  await page.route("**/api/auth/oidc/start", (route) => {
+    state.starts++;
+    return route.fulfill({
+      json: { url: "https://identity.example.test/authorize" },
+    });
+  });
+  await page.route("https://identity.example.test/authorize", (route) => {
+    state.signedIn = true;
+    return route.fulfill({
+      status: 302,
+      headers: { location: root },
+      body: "",
+    });
+  });
+  await page.goto(target);
+  await expect(page.locator("#workspace-switcher")).toHaveValue("personal");
+  await expect(page).toHaveURL(target);
+  const paints = await page.evaluate(
+    () =>
+      (window as unknown as { oidcWorkspacePaints: string[] })
+        .oidcWorkspacePaints,
+  );
+  expect(paints.length).toBeGreaterThan(0);
+  expect(paints.every((scope) => scope === "personal")).toBe(true);
+  expect(state.starts).toBe(1);
+});
+
 for (const proxy of [false, true]) {
   test(`organization sign-in restores a deep link ${proxy ? "under a proxy prefix" : "at the native URL"}`, async ({
     page,
