@@ -4,6 +4,10 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+### Fixed
+
+- The dashboard greets users by first name when available and keeps email addresses out of the greeting.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added
