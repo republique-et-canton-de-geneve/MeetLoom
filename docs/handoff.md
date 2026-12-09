@@ -1,8 +1,10 @@
 # Agent handoff
 
-Last updated: December 8, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
+Last updated: December 9, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
 
 ## Current stopping point
+
+**Organizational sign-in, December 9, 2026.** `OIDC_AUTO_LOGIN=true` starts sign-in on private pages after the application checks its session. `OIDC_ACCOUNT_POLICY=automatic` allows the first verified sign-in to create a standard account. Configure these independently and keep the defaults on installations that use other sign-in flows. The PostgreSQL 16 provider-fixture tests cover simultaneous first sign-ins, one identity and account, and no workspace role without an invitation. Before promoting a test image, verify with a fresh authorized identity on the configured provider.
 
 **Timer defaults on agenda imports, December 8, 2026.** An import can request the planned-start selector as a creation preference. Personal and workspace agendas keep it when edited or reopened. The facilitator can still choose the other mode and starts the timer manually. The query leaves older imports and repeat requests compatible. The API stores the preference separately from the agenda document so 1.4.0 instances can continue to edit all agendas during a rolling update or image rollback. See [manual QA](manual-qa.md) for verification. Publish 1.5.0 through the release workflow and complete the MeetLoom rollout before enabling the preference in a caller. If upgrading a pre-release fixture that embedded preferences in agenda documents, move those values to the separate table and remove the original fields before reusing that database with 1.4.0.
 

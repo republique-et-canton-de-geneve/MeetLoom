@@ -130,13 +130,16 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     if (!env.OIDC_CLIENT_ID?.trim() || !env.OIDC_CLIENT_SECRET)
       throw new Error("OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required.");
     const policy = env.OIDC_ACCOUNT_POLICY || "existing";
-    if (policy !== "existing" && policy !== "invited")
-      throw new Error("OIDC_ACCOUNT_POLICY must be existing or invited.");
+    if (policy !== "existing" && policy !== "invited" && policy !== "automatic")
+      throw new Error(
+        "OIDC_ACCOUNT_POLICY must be existing, invited, or automatic.",
+      );
     app.oidc = {
       issuer: issuer.href,
       clientId: env.OIDC_CLIENT_ID.trim(),
       clientSecret: env.OIDC_CLIENT_SECRET,
       accountPolicy: policy,
+      autoLogin: boolean(env, "OIDC_AUTO_LOGIN", false),
     };
   }
   if (env.SMTP_HOST || env.SMTP_FROM || env.SMTP_USER || env.SMTP_PASSWORD) {

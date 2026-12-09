@@ -13,13 +13,16 @@ OIDC_ISSUER=https://identity.internal.example.org/realms/organisation
 OIDC_CLIENT_ID=meetloom
 OIDC_CLIENT_SECRET=your-private-client-secret
 OIDC_ACCOUNT_POLICY=existing
+OIDC_AUTO_LOGIN=false
 ```
 
-`existing` permits initial linking only when the email **verified by this trusted provider** matches an existing local account. This means the organization trusts its provider to control the work email address; do not configure a public provider or a realm allowing self-declared addresses. `invited` also permits account creation when an active administrator invitation matches that address. Workspace invitations retain their role on SSO acceptance. No account created through SSO becomes a global administrator. The first administrator must still use local setup.
+`existing` permits initial linking only when the email **verified by this trusted provider** matches an existing local account. The provider must control the work email address. Use a realm where users cannot declare their own email address. `invited` also permits account creation when an active administrator invitation matches that address. `automatic` creates a standard account at the first verified sign-in. Use it when the provider admits only identities that may have a MeetLoom account. Workspace invitations retain their role on SSO acceptance. The first administrator still uses local setup.
+
+Set `OIDC_AUTO_LOGIN=true` to start organizational sign-in when a signed-out visitor opens MeetLoom. An active provider session can then sign the visitor in without a click. Public links, setup, invitations and password recovery keep their usual flows. Users can retry or use local sign-in after a failed attempt or an explicit sign-out. Add `?auth=local` to the application URL to open the local sign-in form directly.
 
 After linking, identity is the `(issuer, sub)` pair; a new `sub` cannot take over an already linked account through a recycled address. Disabled accounts remain refused. Sign-out closes the MeetLoom session; it does not sign out of every application connected to the provider. The client secret stays on the server, and no provider access/refresh token is retained after sign-in.
 
-The flow uses random state and nonce values, PKCE S256, browser binding through an HttpOnly/SameSite=Lax cookie, ten-minute expiry, and atomic single-use consumption. The regular session cookie retains SameSite=Strict protection. The [openid-client](https://github.com/panva/openid-client) library validates responses and ID tokens; provider connections require HTTPS and valid certificates. Internal certificates can be added with `NODE_EXTRA_CA_CERTS`, without disabling TLS verification.
+The flow uses random state and nonce values, PKCE S256, browser binding through an HttpOnly/SameSite=Lax cookie, ten-minute expiry, and atomic single-use consumption. Each in-progress sign-in has its own browser binding so two tabs can complete independently. The regular session cookie retains SameSite=Strict protection. The [openid-client](https://github.com/panva/openid-client) library validates responses and ID tokens; provider connections require HTTPS and valid certificates. Internal certificates can be added with `NODE_EXTRA_CA_CERTS`, without disabling TLS verification.
 
 ## SMTP and password recovery
 
@@ -107,4 +110,4 @@ Keep these values in your usual secret manager. GitHub needs neither cluster acc
 
 ## Self-service sign-up
 
-Like SessionLab, anyone can create an account with their email from the sign-in page once the first administrator exists, and manages their own sessions. In **Account & team → Installation settings**, an administrator can restrict sign-up to a list of email domains, or close it so that accounts come only from invitations (or organizational sign-in with `OIDC_ACCOUNT_POLICY=invited`). Accounts created this way are never administrators. MeetLoom does not verify the address by email, so keep this option for an internal network, or restrict it to your organization's domains.
+Like SessionLab, anyone can create an account with their email from the sign-in page once the first administrator exists, and manages their own sessions. In **Account & team → Installation settings**, an administrator can restrict or close local sign-up. Invitations and the configured OIDC account policy still apply. Accounts created by local sign-up are never administrators. MeetLoom does not verify the address by email, so keep this option for an internal network, or restrict it to your organization's domains.

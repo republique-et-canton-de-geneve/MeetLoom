@@ -53,6 +53,13 @@ import { sessionNeedsClosing } from "../shared/lifecycle";
 import { api, post, ApiError } from "./api";
 import { useI18n } from "./i18n";
 import {
+  automaticOidcSignInAllowed,
+  discardFailedOidcReturn,
+  suppressAutomaticOidcSignIn,
+  takeOidcReturn,
+} from "./oidc-sign-in";
+import AutomaticOrganizationSignIn from "./AutomaticOrganizationSignIn";
+import {
   Avatar,
   Brand,
   durationLabel,
@@ -127,6 +134,7 @@ type AuthStatus = {
   aiEnabled: boolean;
   requiresBootstrapToken?: boolean;
   oidcEnabled?: boolean;
+  oidcAutoLogin?: boolean;
   passwordResetEnabled?: boolean;
   signupEnabled?: boolean;
   signupDomains?: string[];
@@ -165,6 +173,7 @@ function AppRoutes() {
       .then(setAuth)
       .catch((e) => setError(e.message));
   useEffect(() => {
+    discardFailedOidcReturn();
     refresh();
     const controller = browserNavigation((url) => {
       const next = appPathname(new URL(url).pathname);
@@ -179,6 +188,11 @@ function AppRoutes() {
       navigation.current = null;
     };
   }, []);
+  useEffect(() => {
+    if (!auth?.user?.id) return;
+    const target = takeOidcReturn();
+    if (target) void navigation.current?.navigate(target);
+  }, [auth?.user?.id]);
   const publicToken = path.match(/^\/s\/([^/]+)$/)?.[1];
   if (publicToken) return <PublicAgenda token={publicToken} />;
   const formToken = path.match(/^\/f\/([^/]+)$/)?.[1];
@@ -240,6 +254,7 @@ function AppRoutes() {
       </QuickMeeting>,
     );
   const logout = async () => {
+    suppressAutomaticOidcSignIn();
     await post("/auth/logout");
     navigate("/");
     refresh();
@@ -279,15 +294,43 @@ function AppRoutes() {
   );
 }
 
-function AuthScreen({
-  auth,
-  onSuccess,
-  inviteToken,
-}: {
+type AuthScreenProps = {
   auth: AuthStatus;
   onSuccess: () => void;
   inviteToken?: string;
-}) {
+};
+
+function AuthScreen(props: AuthScreenProps) {
+  const [automatic, setAutomatic] = useState(
+    () =>
+      !props.auth.needsSetup &&
+      !props.inviteToken &&
+      props.auth.oidcEnabled === true &&
+      props.auth.oidcAutoLogin === true &&
+      automaticOidcSignInAllowed(),
+  );
+  const [signInError, setSignInError] = useState("");
+  const failed = useCallback((message: string) => {
+    setSignInError(message);
+    setAutomatic(false);
+  }, []);
+  return automatic &&
+    !props.auth.needsSetup &&
+    !props.inviteToken &&
+    props.auth.oidcEnabled === true &&
+    props.auth.oidcAutoLogin === true ? (
+    <AutomaticOrganizationSignIn onFailure={failed} />
+  ) : (
+    <ManualAuthScreen {...props} signInError={signInError} />
+  );
+}
+
+function ManualAuthScreen({
+  auth,
+  onSuccess,
+  inviteToken,
+  signInError,
+}: AuthScreenProps & { signInError: string }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -537,6 +580,7 @@ function AuthScreen({
             <Suspense fallback={<Loading />}>
               <AccountAccessOptions
                 oidcEnabled={auth.oidcEnabled}
+                signInError={signInError}
                 passwordResetEnabled={auth.passwordResetEnabled}
               />
             </Suspense>

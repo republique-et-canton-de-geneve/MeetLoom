@@ -8,6 +8,8 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ### Added
 
+- Installations using OIDC can start organizational sign-in automatically for signed-out users.
+- An optional OIDC account policy creates a standard account at the first verified organizational sign-in.
 - An integration can preselect “From scheduled time” on newly imported agendas. The facilitator still starts the timer manually.
 
 ## [1.4.0] - 2026-12-02

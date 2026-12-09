@@ -1,14 +1,21 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, Mail } from "lucide-react";
 import { post } from "./api";
 import { useI18n } from "./i18n";
 import { ErrorBanner } from "./ui";
+import {
+  beginOidcSignIn,
+  oidcSignInUrl,
+  rememberOidcReturn,
+} from "./oidc-sign-in";
 
 export default function AccountAccessOptions({
   oidcEnabled,
+  signInError = "",
   passwordResetEnabled,
 }: {
   oidcEnabled?: boolean;
+  signInError?: string;
   passwordResetEnabled?: boolean;
 }) {
   const { t } = useI18n(),
@@ -17,13 +24,41 @@ export default function AccountAccessOptions({
     [sent, setSent] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(
-      new URLSearchParams(location.search).get("authError") === "OIDC_FAILED"
-        ? t(
-            "Connexion organisationnelle impossible. Vérifiez votre invitation ou votre compte auprès de l’administrateur.",
-            "Organizational sign-in failed. Check your invitation or account with your administrator.",
-          )
-        : "",
+      signInError ||
+        (new URLSearchParams(location.search).get("authError") === "OIDC_FAILED"
+          ? t(
+              "Connexion organisationnelle impossible. Vérifiez votre invitation ou votre compte auprès de l’administrateur.",
+              "Organizational sign-in failed. Check your invitation or account with your administrator.",
+            )
+          : ""),
     );
+  const active = useRef(true);
+  const signIn = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const url = await oidcSignInUrl(
+        t(
+          "Adresse du fournisseur invalide.",
+          "Invalid identity provider address.",
+        ),
+      );
+      if (!active.current) return;
+      rememberOidcReturn();
+      location.assign(url);
+    } catch (cause) {
+      if (active.current) {
+        setError((cause as Error).message);
+        setBusy(false);
+      }
+    }
+  }, [t]);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   return (
     <div
       className="account-access-options"
@@ -35,24 +70,8 @@ export default function AccountAccessOptions({
           type="button"
           className="button secondary"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            try {
-              const result = await post<{ url: string }>("/auth/oidc/start");
-              const url = new URL(result.url);
-              if (url.protocol !== "https:")
-                throw new Error(
-                  t(
-                    "Adresse du fournisseur invalide.",
-                    "Invalid identity provider address.",
-                  ),
-                );
-              location.assign(url.href);
-            } catch (cause) {
-              setError((cause as Error).message);
-              setBusy(false);
-            }
+          onClick={() => {
+            if (beginOidcSignIn()) void signIn();
           }}
         >
           <Building2 size={17} />
