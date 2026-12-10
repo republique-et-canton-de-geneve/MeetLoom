@@ -1,8 +1,10 @@
 # Agent handoff
 
-Last updated: December 9, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
+Last updated: December 10, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
 
 ## Current stopping point
+
+**Names at organizational sign-in, December 10, 2026.** MeetLoom accepts the standard `given_name` ID token claim when the provider does not return a usable display name. If a linked account still uses its address as its display name, a subsequent sign-in can fill that placeholder with the provider's name. It requires the same verified address and preserves custom display names. Test the real provider with a fresh identity after its name claims have been enabled.
 
 **Dashboard greeting, December 9, 2026.** The greeting uses the first word of a display name. When an account has its email address stored as its name, the greeting uses the first segment of a conventional name-based alias or a neutral greeting. This is display-only and applies to existing accounts. The browser regression uses a simulated organizational account with a hyphenated first name. The fix is prepared separately from the 1.6.0 release.
 
