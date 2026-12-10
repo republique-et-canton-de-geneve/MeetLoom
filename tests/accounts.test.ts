@@ -2,6 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { harness, password } from "./support.js";
 import { DEFAULT_ACCOUNT_PREFERENCES } from "../shared/accounts.js";
+import { accountGreetingName } from "../src/account-greeting.js";
+
+test("dashboard greeting uses a first name or a neutral fallback", () => {
+  assert.equal(accountGreetingName("  Anne-Lise\u00a0Example "), "Anne-Lise");
+  assert.equal(
+    accountGreetingName("élise-anne.example@example.test"),
+    "Élise-Anne",
+  );
+  assert.equal(accountGreetingName("support@example.test"), "");
+  assert.equal(accountGreetingName("a.example@example.test"), "");
+  assert.equal(accountGreetingName("alex.example+testing@example.test"), "");
+});
 
 test("email changes and account deletion share a credential budget per authenticated account", async (t) => {
   const h = await harness(t, { rateLimits: true, trustProxy: 1 });

@@ -4,6 +4,13 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-10
+
+### Fixed
+
+- The dashboard greets users by first name when available and keeps email addresses out of the greeting.
+- Organizational sign-in uses the provider's first name when a display name is unavailable. A later verified sign-in can replace an address used as a temporary display name.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added

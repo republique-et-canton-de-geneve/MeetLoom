@@ -49,6 +49,7 @@ import type {
   Role,
 } from "../shared/model";
 import { allBlocks, totalDuration } from "../shared/domain";
+import { accountGreetingName } from "./account-greeting";
 import { sessionNeedsClosing } from "../shared/lifecycle";
 import { api, post, ApiError } from "./api";
 import { useI18n } from "./i18n";
@@ -614,6 +615,7 @@ function Dashboard({
   logout: () => void;
 }) {
   const { t, locale } = useI18n();
+  const firstName = accountGreetingName(user.name);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [workspaceId, setWorkspaceId] = useState(() =>
@@ -1295,10 +1297,9 @@ function Dashboard({
               <h1>
                 {archived
                   ? t("Vos séances archivées", "Your archived sessions")
-                  : t(
-                      `Bonjour ${user.name.split(" ")[0]} 👋`,
-                      `Hello ${user.name.split(" ")[0]} 👋`,
-                    )}
+                  : firstName
+                    ? t(`Bonjour ${firstName} 👋`, `Hello ${firstName} 👋`)
+                    : t("Bonjour 👋", "Hello 👋")}
               </h1>
               <p>
                 {t(

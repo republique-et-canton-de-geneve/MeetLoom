@@ -311,7 +311,12 @@ test("OIDC automatic policy provisions a verified identity once without an invit
   const h = await harness(t, { oidc: app.oidc, oidcAdapter: p.adapter });
   await h.setup();
   const email = "new-member@example.test";
-  const claims = { sub: "new-member", email, name: "New member" };
+  const claims = {
+    sub: "new-member",
+    email,
+    name: email,
+    given_name: "Alex-Lee",
+  };
   p.set({ ...claims, email_verified: false });
   assert.equal(
     (await callback(h, await begin(h))).headers.get("location"),
@@ -329,11 +334,12 @@ test("OIDC automatic policy provisions a verified identity once without an invit
     callback(h, second),
   ]))
     assert.equal(result.headers.get("location"), "/");
-  const users = await h.db.all<{ id: string; is_admin: number }>(
-    "SELECT id, is_admin FROM users WHERE email=$1",
+  const users = await h.db.all<{ id: string; name: string; is_admin: number }>(
+    "SELECT id, name, is_admin FROM users WHERE email=$1",
     [email],
   );
   assert.equal(users.length, 1);
+  assert.equal(users[0].name, "Alex-Lee");
   assert.equal(users[0].is_admin, 0);
   assert.deepEqual(
     await h.db.all(
@@ -351,6 +357,59 @@ test("OIDC automatic policy provisions a verified identity once without an invit
     ).map(({ user_id }) => user_id),
     [users[0].id],
   );
+});
+
+test("OIDC refreshes an address placeholder from the same verified identity only", async (t) => {
+  const p = provider(),
+    h = await harness(t, {
+      oidc: { ...oidc, accountPolicy: "automatic" },
+      oidcAdapter: p.adapter,
+    });
+  await h.setup();
+  const email = "a.example@example.test";
+  const identity = {
+    sub: "previously-provisioned",
+    email,
+    email_verified: true,
+  };
+  async function signIn(claims: OidcClaims) {
+    p.set(claims);
+    assert.equal(
+      (await callback(h, await begin(h))).headers.get("location"),
+      "/",
+    );
+  }
+  const account = async () =>
+    (
+      await h.db.all<{
+        id: string;
+        name: string;
+        locale: string;
+        is_admin: number;
+      }>("SELECT id, name, locale, is_admin FROM users WHERE email=$1", [email])
+    )[0];
+
+  await signIn(identity);
+  const before = await account();
+  assert.equal(before.name, email);
+  const named = { ...identity, given_name: "Alex" };
+  await signIn({ ...named, email_verified: false });
+  await signIn({ ...named, email: "a.different@example.test" });
+  assert.equal((await account()).name, email);
+
+  await signIn(named);
+  const after = await account();
+  assert.equal(after.name, "Alex");
+  assert.equal(after.id, before.id);
+  assert.equal(after.locale, before.locale);
+  assert.equal(after.is_admin, before.is_admin);
+
+  await h.db.run("UPDATE users SET name=$1 WHERE id=$2", [
+    "Chosen name",
+    before.id,
+  ]);
+  await signIn(named);
+  assert.equal((await account()).name, "Chosen name");
 });
 
 test("SMTP recovery is non-enumerating, rate-limited per address, hash-only and single-use with a mock transport", async (t) => {

@@ -1,8 +1,14 @@
 # Agent handoff
 
-Last updated: December 9, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
+Last updated: December 10, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
 
 ## Current stopping point
+
+**Patch release preparation, December 10, 2026.** The 1.6.1 candidate puts the two greeting fixes on top of the latest public `main`. The fixes have been tested in a development installation. Before deploying with organizational sign-in, confirm that the target identity provider is ready and verify sign-in through both configured entry points.
+
+**Names at organizational sign-in, December 10, 2026.** MeetLoom accepts the standard `given_name` ID token claim when the provider does not return a usable display name. If a linked account still uses its address as its display name, a subsequent sign-in can fill that placeholder with the provider's name. It requires the same verified address and preserves custom display names. Test the real provider with a fresh identity after its name claims have been enabled.
+
+**Dashboard greeting, December 9, 2026.** The greeting uses the first word of a display name. When an account has its email address stored as its name, the greeting uses the first segment of a conventional name-based alias or a neutral greeting. This is display-only and applies to existing accounts. The browser regression uses a simulated organizational account with a hyphenated first name. The fix is prepared separately from the 1.6.0 release.
 
 **Organizational sign-in, December 9, 2026.** `OIDC_AUTO_LOGIN=true` starts sign-in on private pages after the application checks its session. `OIDC_ACCOUNT_POLICY=automatic` allows the first verified sign-in to create a standard account. Configure these independently and keep the defaults on installations that use other sign-in flows. The PostgreSQL 16 provider-fixture tests cover simultaneous first sign-ins, one identity and account, and no workspace role without an invitation. Before promoting a test image, verify with a fresh authorized identity on the configured provider.
 

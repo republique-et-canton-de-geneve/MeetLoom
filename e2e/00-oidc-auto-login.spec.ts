@@ -11,12 +11,12 @@ const user = {
 /** The browser journey uses the real production UI, without an external IdP
  * or accounts in the database shared by the nominal E2E journeys. */
 async function authentication(page: Page, autoLogin?: boolean) {
-  const state = { signedIn: false, needsSetup: false, starts: 0 };
+  const state = { signedIn: false, needsSetup: false, starts: 0, user };
   await page.route("**/api/auth/status", (route) =>
     route.fulfill({
       json: {
         needsSetup: state.needsSetup,
-        user: state.signedIn ? user : null,
+        user: state.signedIn ? state.user : null,
         aiEnabled: false,
         oidcEnabled: true,
         ...(autoLogin === undefined ? {} : { oidcAutoLogin: autoLogin }),
@@ -136,6 +136,19 @@ test("setup, invitations, recovery and public links keep their existing journeys
     await expect(page.locator(selector)).toBeVisible();
   }
   expect(state.starts).toBe(0);
+});
+
+test("the greeting shows a first name when the organizational account has only a name-based email", async ({
+  page,
+}) => {
+  const state = await authentication(page, true);
+  const email = "alex-lee.example@example.test";
+  state.user = { ...user, email, name: email };
+  state.signedIn = true;
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Bonjour Alex-Lee 👋",
+  );
 });
 
 test("explicit logout stays signed out after a reload", async ({ page }) => {

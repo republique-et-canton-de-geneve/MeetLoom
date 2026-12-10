@@ -25,6 +25,7 @@ export type OidcClaims = {
   email?: string;
   email_verified?: boolean;
   name?: string;
+  given_name?: string;
 };
 export interface OidcAdapter {
   authorize(input: {
@@ -85,9 +86,16 @@ function createOidcAdapter(config: OidcConfig): OidcAdapter {
         email: typeof claims.email === "string" ? claims.email : undefined,
         email_verified: claims.email_verified === true,
         name: typeof claims.name === "string" ? claims.name : undefined,
+        given_name:
+          typeof claims.given_name === "string" ? claims.given_name : undefined,
       };
     },
   };
+}
+
+function profileName(value?: string) {
+  const name = value?.trim();
+  return name && !name.includes("@") ? name.slice(0, 120) : undefined;
 }
 
 export async function installOidcApi(
@@ -247,6 +255,8 @@ export async function installOidcApi(
       });
       if (!claims.sub || claims.sub.length > 255)
         throw new Error("Invalid subject");
+      const name = profileName(claims.name);
+      const givenName = profileName(claims.given_name);
       const now = new Date().toISOString();
       // Accounts created through OIDC can establish a local password through recovery.
       const randomPassword = await hashPassword(token());
@@ -289,8 +299,9 @@ export async function installOidcApi(
               throw new Error("Account invitation required");
             userId = randomUUID();
             const displayName = (
-              claims.name?.trim() ||
+              name ||
               consumedInvite?.name ||
+              givenName ||
               email
             ).slice(0, 120);
             await sql.run(
@@ -323,6 +334,17 @@ export async function installOidcApi(
           await sql.run(
             "INSERT INTO oidc_identities(issuer,subject,user_id,created_at) VALUES($1,$2,$3,$4)",
             [config.issuer, claims.sub, userId, now],
+          );
+        } else if (
+          (name || givenName) &&
+          claims.email_verified &&
+          claims.email
+        ) {
+          // Fill only the address left as a name by an earlier sign-in. The
+          // verified address and the linked subject must still match.
+          await sql.run(
+            "UPDATE users SET name=$1 WHERE id=$2 AND email=$3 AND name=substr(email,1,120)",
+            [name || givenName, userId, claims.email.toLowerCase()],
           );
         }
         return issueAuth(sql, userId);
