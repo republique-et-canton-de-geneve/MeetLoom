@@ -4,6 +4,10 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+### Added
+
+- Linked agenda imports can follow the demonstration order in the organizer application, including during a running timer. The editor and visitor link show the new order while current, completed, fixed and manually inserted blocks keep their positions.
+
 ## [1.6.1] - 2026-12-10
 
 ### Fixed

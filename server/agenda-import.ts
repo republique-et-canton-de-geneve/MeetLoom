@@ -18,6 +18,15 @@ import {
   storedSession,
   workspaceAccess,
 } from "./workspaces.js";
+import {
+  agendaOrderInput,
+  agendaOrderPath,
+  applyAgendaOrder,
+  sourceRevision,
+  sourceUuid,
+  updateReviewAgendas,
+  type SaveOrderedAgenda,
+} from "./agenda-order.js";
 
 export const agendaImportPath = "/sessions/from-agenda";
 export const agendaImportWorkspacesPath = `${agendaImportPath}/workspaces`;
@@ -43,6 +52,7 @@ const agendaInput = z
             )
             .optional(),
           durationMinutes: minutes.optional(),
+          sourceItemId: sourceUuid.optional(),
         }),
       )
       .min(1)
@@ -50,8 +60,34 @@ const agendaInput = z
     folder: folderPathSchema.optional(),
     workspaceId: idSchema.optional(),
     startTime: timeSchema.optional(),
+    sourceReviewId: sourceUuid.optional(),
+    sourceRevision: sourceRevision.optional(),
   })
   .transform((input, context) => {
+    const linked = input.sourceReviewId !== undefined;
+    const sourceItems = input.blocks.flatMap((block) =>
+      block.sourceItemId ? [block.sourceItemId] : [],
+    );
+    if (
+      linked !== (input.sourceRevision !== undefined) ||
+      (linked
+        ? !sourceItems.length ||
+          new Set(sourceItems).size !== sourceItems.length ||
+          input.blocks.some(
+            (block) =>
+              (block.durationMinutes === undefined) !==
+              Boolean(block.sourceItemId),
+          )
+        : sourceItems.length > 0)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["blocks"],
+        message:
+          "A linked agenda needs a source revision and a unique source identifier for each flexible block.",
+      });
+      return z.NEVER;
+    }
     const fixedMinutes = input.blocks.reduce(
       (total, block) => total + (block.durationMinutes ?? 0),
       0,
@@ -97,13 +133,14 @@ interface Dependencies {
   db: Database;
   defaultSound: () => Promise<SoundSettings>;
   sharing: Awaited<ReturnType<typeof registerSharing>>;
+  saveOrder: SaveOrderedAgenda;
 }
 
 const concurrentImport = new Error("The agenda import was already recorded.");
 
 export function installAgendaImport(
   app: Express,
-  { db, defaultSound, sharing }: Dependencies,
+  { db, defaultSound, sharing, saveOrder }: Dependencies,
 ) {
   app.get(`/api${agendaImportWorkspacesPath}`, async (_request, response) => {
     const { id: userId } = response.locals.user as User;
@@ -111,13 +148,18 @@ export function installAgendaImport(
       "SELECT w.id,w.name FROM workspaces w JOIN workspace_members wm ON wm.workspace_id=w.id WHERE wm.user_id=$1 AND wm.role IN ('admin','editor') ORDER BY w.name,w.id",
       [userId],
     );
-    response.json({ workspaces });
+    response.json({ workspaces, supportsLiveOrder: true });
+  });
+  app.put(`/api${agendaOrderPath}`, async (request, response) => {
+    const input = agendaOrderInput.parse(request.body);
+    const { id: userId } = response.locals.user as User;
+    response.json(await updateReviewAgendas(db, saveOrder, userId, input));
   });
   app.post(`/api${agendaImportPath}`, async (request, response) => {
     const defaultStartMode = defaultStartModeInput.parse(
       request.query.defaultStartMode,
     );
-    const { requestId, workspaceId, blockDurations, ...input } =
+    const { requestId, workspaceId, blockDurations, sourceRevision, ...input } =
       agendaInput.parse(request.body);
     const { id: ownerId, locale } = response.locals.user as User;
     if (workspaceId)
@@ -126,7 +168,32 @@ export function installAgendaImport(
       ? ["workspace_agenda_imports", "workspace_id"]
       : ["agenda_imports", "owner_id"];
     const scope = workspaceId ?? ownerId;
-    const fingerprint = hashToken(JSON.stringify(input));
+    const source =
+      input.sourceReviewId && sourceRevision !== undefined
+        ? {
+            sourceReviewId: input.sourceReviewId,
+            revision: sourceRevision,
+            itemIds: input.blocks.flatMap((block) =>
+              block.sourceItemId ? [block.sourceItemId] : [],
+            ),
+          }
+        : undefined;
+    let fingerprintInput = input;
+    if (source) {
+      const canonicalDemos = input.blocks
+        .flatMap((block) =>
+          block.sourceItemId ? [{ block, id: block.sourceItemId }] : [],
+        )
+        .sort((left, right) => (left.id < right.id ? -1 : 1));
+      let demoIndex = 0;
+      fingerprintInput = {
+        ...input,
+        blocks: input.blocks.map((block) =>
+          block.sourceItemId ? canonicalDemos[demoIndex++].block : block,
+        ),
+      };
+    }
+    const fingerprint = hashToken(JSON.stringify(fingerprintInput));
     const findImport = async (sql: Sql = db) =>
       (
         await sql.all<ImportRow>(
@@ -162,6 +229,14 @@ export function installAgendaImport(
           409,
           "AGENDA_SHARE_UNAVAILABLE",
           "The original visitor link is no longer available.",
+        );
+      if (source)
+        await applyAgendaOrder(
+          db,
+          saveOrder,
+          entry.session_id,
+          ownerId,
+          source,
         );
       response.json({ sessionId: entry.session_id, shareToken });
     };
@@ -225,6 +300,25 @@ export function installAgendaImport(
             "INSERT INTO session_timer_defaults(session_id,start_mode) VALUES($1,$2)",
             [candidate.id, defaultStartMode],
           );
+        if (source) {
+          const itemBlocks = Object.fromEntries(
+            input.blocks.flatMap((block, index) =>
+              block.sourceItemId
+                ? [[block.sourceItemId, day.blocks[index].id]]
+                : [],
+            ),
+          );
+          await sql.run(
+            "INSERT INTO agenda_live_orders(session_id,source_review_id,day_id,item_blocks,source_revision) VALUES($1,$2,$3,$4,$5)",
+            [
+              candidate.id,
+              source.sourceReviewId,
+              day.id,
+              JSON.stringify(itemBlocks),
+              source.revision,
+            ],
+          );
+        }
         if (workspaceId)
           await sql.run(
             "INSERT INTO session_workspaces(session_id,workspace_id) VALUES($1,$2)",

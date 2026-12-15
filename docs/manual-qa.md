@@ -1,5 +1,11 @@
 # Manual acceptance testing
 
+## Live order for linked agenda imports — December 15, 2026
+
+On a local Chromium setup with both applications and synthetic data, an organizer sorted eight demonstrations while the introduction was running. An already-open MeetLoom editor and an anonymous visitor page received the new order. The agenda and link IDs, block IDs, timings and running introduction stayed intact. Moving a demonstration manually also synchronized. Replaying the revised import kept the same agenda and link. When a second tab reordered demonstrations while creation was delayed, the new agenda caught up to the latest order after creation.
+
+The API regressions exercise concurrent revisions, preserved timer history and manual slots, workspace editor access, viewer and outsider isolation, closed and trashed agendas, exact origin checks and order commands containing up to 3,000 source IDs. The agenda and snapshot suites passed on SQLite and disposable PostgreSQL.
+
 ## Automatic organizational sign-in — December 9, 2026
 
 All 37 Chromium journeys passed, including the six SSO cases with a simulated provider. The form stays unmounted during automatic sign-in, failure and logout do not retry, and the native and proxy URLs restore private deep links. The service tests check concurrent first sign-ins that create one account and overlapping flows in the same browser. A real existing account also signed in automatically against a development identity provider. Check first-time account creation against the provider before enabling it on an installation. The local test image reused its existing runtime with a read-only root and an arbitrary UID. The build used cached Vite 8.3.8 because the registry request for the locked 8.4.1 timed out.

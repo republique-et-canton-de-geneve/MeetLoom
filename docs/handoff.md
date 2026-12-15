@@ -1,8 +1,10 @@
 # Agent handoff
 
-Last updated: December 10, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
+Last updated: December 15, 2026. Read this file first when continuing in Codex, Claude, or another coding agent. Update it at every stopping point; do not rely on conversation history.
 
 ## Current stopping point
+
+**Live order for linked agenda imports, December 15, 2026.** An authenticated integration can synchronize the order of imported demonstrations in the same editable personal or workspace agenda. Stable source identifiers and revisions are stored outside the existing agenda document. The import capability flag lets an organizer application keep exporting to older versions. Agendas imported before linking continue through the original workflow. See the [API description](../ARCHITECTURE.md) and [manual QA](manual-qa.md). Verified locally with the organizer application and unpublished.
 
 **Patch release preparation, December 10, 2026.** The 1.6.1 candidate puts the two greeting fixes on top of the latest public `main`. The fixes have been tested in a development installation. Before deploying with organizational sign-in, confirm that the target identity provider is ready and verify sign-in through both configured entry points.
 
