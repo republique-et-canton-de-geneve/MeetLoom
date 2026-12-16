@@ -59,6 +59,7 @@ import {
 import { appVersion, type AppVersion } from "./version.js";
 import { registerSharing } from "./sharing.js";
 import {
+  agendaImportExistingPath,
   agendaImportPath,
   agendaImportWorkspacesPath,
   installAgendaImport,
@@ -309,22 +310,25 @@ async function assembleWith(db: Database, config: AppConfig) {
   app.use("/api", (request, response, next) => {
     const supplied = request.get("Origin");
     const crossSite = request.get("Sec-Fetch-Site") === "cross-site";
-    const listsAgendaWorkspaces =
-      request.method === "GET" && request.path === agendaImportWorkspacesPath;
+    const readsAgendaImport =
+      ["GET", "HEAD"].includes(request.method) &&
+      [agendaImportWorkspacesPath, agendaImportExistingPath].includes(
+        request.path,
+      );
     const importMethod =
       request.path === agendaImportPath
         ? "POST"
         : request.path === agendaOrderPath
           ? "PUT"
-          : undefined;
+          : request.path === agendaImportExistingPath
+            ? "GET"
+            : undefined;
     const importOrigin =
-      importMethod || listsAgendaWorkspaces
-        ? config.agendaImportOrigin
-        : undefined;
+      importMethod || readsAgendaImport ? config.agendaImportOrigin : undefined;
     if (importOrigin) response.vary("Origin");
     const trustedImportOrigin =
       supplied === importOrigin && !crossSite ? importOrigin : undefined;
-    if (listsAgendaWorkspaces) {
+    if (readsAgendaImport) {
       if (
         crossSite ||
         (supplied &&
@@ -335,7 +339,7 @@ async function assembleWith(db: Database, config: AppConfig) {
           new HttpError(
             403,
             "ORIGIN_REJECTED",
-            "The agenda workspace origin is not allowed.",
+            "The agenda import origin is not allowed.",
           ),
         );
       if (trustedImportOrigin)
@@ -350,11 +354,15 @@ async function assembleWith(db: Database, config: AppConfig) {
       request.method === "OPTIONS" &&
       request.get("Access-Control-Request-Method")
     ) {
+      const requestedHeaders = request
+        .get("Access-Control-Request-Headers")
+        ?.trim()
+        .toLowerCase();
       if (
         !trustedImportOrigin ||
         request.get("Access-Control-Request-Method") !== importMethod ||
-        request.get("Access-Control-Request-Headers")?.trim().toLowerCase() !==
-          "content-type"
+        (requestedHeaders !== "content-type" &&
+          (importMethod !== "GET" || requestedHeaders))
       )
         return next(
           new HttpError(

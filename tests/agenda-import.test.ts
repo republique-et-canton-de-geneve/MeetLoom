@@ -14,6 +14,12 @@ const plannedStartEndpoint = `${endpoint}?defaultStartMode=planned`;
 const workspacesEndpoint = `${endpoint}/workspaces`;
 const hubOrigin = "https://hub.example.test";
 
+function existingEndpoint(requestId: string, workspaceId?: string) {
+  const params = new URLSearchParams({ requestId });
+  if (workspaceId) params.set("workspaceId", workspaceId);
+  return `${endpoint}/existing?${params}`;
+}
+
 const agenda = () => ({
   requestId: randomUUID(),
   title: "Review",
@@ -307,6 +313,12 @@ test("imports are idempotent per owner and respect revocation until the agenda i
   const result = requests[0].body;
   for (const request of requests) assert.deepEqual(request.body, result);
   assert.equal((await h.owner.request("/sessions")).body.sessions.length, 1);
+  const lookupPath = existingEndpoint(input.requestId.toUpperCase());
+  const existing = await h.owner.request(lookupPath);
+  assert.equal(existing.status, 200);
+  assert.equal(existing.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(existing.body, result);
+  assert.equal((await h.owner.request(existingEndpoint("wrong"))).status, 400);
 
   const changed = await h.owner.request(endpoint, "POST", {
     ...input,
@@ -315,6 +327,10 @@ test("imports are idempotent per owner and respect revocation until the agenda i
   assert.equal(changed.status, 409);
   assert.equal(changed.body.code, "AGENDA_IMPORT_CONFLICT");
   const { client: other } = await h.account("other@example.test");
+  const missingForOther = await other.request(lookupPath);
+  assert.equal(missingForOther.status, 404);
+  assert.equal(missingForOther.body.code, "AGENDA_NOT_FOUND");
+  assert.equal((await other.request("/sessions")).body.sessions.length, 0);
   const otherImport = await other.request(endpoint, "POST", input);
   assert.equal(otherImport.status, 201);
   assert.notEqual(otherImport.body.sessionId, result.sessionId);
@@ -349,6 +365,7 @@ test("imports are idempotent per owner and respect revocation until the agenda i
     sessionId: result.sessionId,
     shareToken: renewed.body.token,
   });
+  assert.deepEqual((await h.owner.request(lookupPath)).body, retried.body);
   assert.notEqual(renewed.body.token, result.shareToken);
   assert.equal(
     (await h.owner.request(`${sharesPath}/${shares[0].id}`, "DELETE")).status,
@@ -357,6 +374,12 @@ test("imports are idempotent per owner and respect revocation until the agenda i
   const afterRevocation = await h.owner.request(endpoint, "POST", input);
   assert.equal(afterRevocation.status, 409);
   assert.equal(afterRevocation.body.code, "AGENDA_SHARE_UNAVAILABLE");
+  const afterRevocationLookup = await h.owner.request(lookupPath);
+  assert.equal(afterRevocationLookup.status, 200);
+  assert.deepEqual(afterRevocationLookup.body, {
+    sessionId: result.sessionId,
+    shareToken: null,
+  });
   assert.equal((await h.owner.request(sharesPath)).body.shares.length, 0);
   assert.equal((await h.owner.request("/sessions")).body.sessions.length, 1);
 
@@ -370,6 +393,10 @@ test("imports are idempotent per owner and respect revocation until the agenda i
     ).status,
     200,
   );
+  const trashed = await h.owner.request(lookupPath);
+  assert.equal(trashed.status, 404);
+  assert.equal(trashed.body.code, "AGENDA_NOT_FOUND");
+  assert.equal((await h.owner.request("/sessions")).body.sessions.length, 0);
   const replacement = await h.owner.request(endpoint, "POST", input);
   assert.equal(replacement.status, 201);
   assert.notEqual(replacement.body.sessionId, result.sessionId);
@@ -583,6 +610,7 @@ test("workspace imports share one agenda with editors and enforce workspace visi
   );
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.workspaces, [{ id: workspace.id, name: "Team" }]);
+  assert.equal(list.body.supportsAgendaLookup, true);
   assert.equal(list.headers.get("Access-Control-Allow-Origin"), hubOrigin);
   assert.equal(list.headers.get("Access-Control-Allow-Credentials"), "true");
   assert.deepEqual(
@@ -623,10 +651,59 @@ test("workspace imports share one agenda with editors and enforce workspace visi
     workspaceId: workspace.id,
     folder: "Sprint Review Hub",
   };
+  const lookupPath = existingEndpoint(input.requestId, workspace.id);
+  const preflight = await h.client().request(lookupPath, "OPTIONS", undefined, {
+    ...headers,
+    "Access-Control-Request-Method": "GET",
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Methods"), "GET");
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), hubOrigin);
+  assert.equal(
+    (await editor.client.request(lookupPath, "GET", undefined, headers)).status,
+    404,
+  );
   const imported = await h.owner.request(plannedStartEndpoint, "POST", input);
   assert.equal(imported.status, 201, JSON.stringify(imported.body));
   const path = `/sessions/${imported.body.sessionId}`;
   const organizer = (await h.owner.request(path)).body;
+  const existing = await editor.client.request(
+    lookupPath,
+    "GET",
+    undefined,
+    headers,
+  );
+  assert.equal(existing.status, 200);
+  assert.deepEqual(existing.body, imported.body);
+  assert.equal(existing.headers.get("Cache-Control"), "no-store");
+  assert.equal(existing.headers.get("Access-Control-Allow-Origin"), hubOrigin);
+  assert.equal(
+    existing.headers.get("Access-Control-Allow-Credentials"),
+    "true",
+  );
+  assert.equal((await h.client().request(lookupPath)).status, 401);
+  assert.equal((await viewer.client.request(lookupPath)).status, 403);
+  const unavailable = await outsider.client.request(lookupPath);
+  assert.equal(unavailable.status, 404);
+  assert.equal(unavailable.body.code, "NOT_FOUND");
+  assert.equal(
+    (
+      await editor.client.request(lookupPath, "GET", undefined, {
+        ...headers,
+        Origin: "https://other.example.test",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await editor.client.request(lookupPath, "GET", undefined, {
+        ...headers,
+        "Sec-Fetch-Site": "cross-site",
+      })
+    ).status,
+    403,
+  );
   assert.equal(organizer.role, "owner");
   assert.equal(organizer.session.workspaceId, workspace.id);
   assert.equal(organizer.session.days[0].startTime, "10:30");
@@ -713,6 +790,11 @@ test("workspace imports share one agenda with editors and enforce workspace visi
   const moved = await h.owner.request(endpoint, "POST", input);
   assert.equal(moved.status, 409);
   assert.equal(moved.body.code, "AGENDA_WORKSPACE_MISMATCH");
+  const movedLookup = await h.owner.request(lookupPath);
+  assert.equal(movedLookup.status, 409);
+  assert.equal(movedLookup.body.code, "AGENDA_WORKSPACE_MISMATCH");
+  assert.equal(movedLookup.body.sessionId, undefined);
+  assert.equal(movedLookup.body.shareToken, undefined);
 });
 
 test("the configured Hub origin can only preflight and post a JSON agenda with its MeetLoom session", async (t) => {
