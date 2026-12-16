@@ -30,12 +30,18 @@ import {
 
 export const agendaImportPath = "/sessions/from-agenda";
 export const agendaImportWorkspacesPath = `${agendaImportPath}/workspaces`;
+export const agendaImportExistingPath = `${agendaImportPath}/existing`;
 
 const minutes = z.number().int().min(1).max(1440);
 const defaultStartModeInput = z.enum(["now", "planned"]).optional();
+const agendaRequestId = z.uuid().transform((id) => id.toLowerCase());
+const existingAgendaInput = z.strictObject({
+  requestId: agendaRequestId,
+  workspaceId: idSchema.optional(),
+});
 const agendaInput = z
   .strictObject({
-    requestId: z.uuid().transform((id) => id.toLowerCase()),
+    requestId: agendaRequestId,
     title: z.string().trim().min(1).max(200),
     durationMinutes: minutes,
     blocks: z
@@ -129,6 +135,32 @@ interface ImportRow {
   workspace_id: string | null;
 }
 
+function agendaImportScope(ownerId: string, workspaceId?: string) {
+  return workspaceId
+    ? {
+        importTable: "workspace_agenda_imports",
+        scopeColumn: "workspace_id",
+        scopeId: workspaceId,
+      }
+    : {
+        importTable: "agenda_imports",
+        scopeColumn: "owner_id",
+        scopeId: ownerId,
+      };
+}
+
+async function findAgendaImport(
+  sql: Sql,
+  { importTable, scopeColumn, scopeId }: ReturnType<typeof agendaImportScope>,
+  requestId: string,
+) {
+  const [entry] = await sql.all<ImportRow>(
+    `SELECT a.session_id,a.share_id,a.payload_hash,l.deleted_at,sw.workspace_id FROM ${importTable} a LEFT JOIN session_lifecycle l ON l.session_id=a.session_id LEFT JOIN session_workspaces sw ON sw.session_id=a.session_id WHERE a.${scopeColumn}=$1 AND a.request_id=$2`,
+    [scopeId, requestId],
+  );
+  return entry;
+}
+
 interface Dependencies {
   db: Database;
   defaultSound: () => Promise<SoundSettings>;
@@ -148,7 +180,37 @@ export function installAgendaImport(
       "SELECT w.id,w.name FROM workspaces w JOIN workspace_members wm ON wm.workspace_id=w.id WHERE wm.user_id=$1 AND wm.role IN ('admin','editor') ORDER BY w.name,w.id",
       [userId],
     );
-    response.json({ workspaces, supportsLiveOrder: true });
+    response.json({
+      workspaces,
+      supportsLiveOrder: true,
+      supportsAgendaLookup: true,
+    });
+  });
+  app.get(`/api${agendaImportExistingPath}`, async (request, response) => {
+    const { requestId, workspaceId } = existingAgendaInput.parse(request.query);
+    const { id: userId } = response.locals.user as User;
+    if (workspaceId)
+      await workspaceAccess(db, workspaceId, userId, ["admin", "editor"]);
+    const entry = await findAgendaImport(
+      db,
+      agendaImportScope(userId, workspaceId),
+      requestId,
+    );
+    if (!entry || entry.deleted_at)
+      return fail(404, "AGENDA_NOT_FOUND", "Agenda not found.");
+    if (entry.workspace_id !== (workspaceId ?? null))
+      return fail(
+        409,
+        "AGENDA_WORKSPACE_MISMATCH",
+        "This agenda has moved to another workspace.",
+      );
+    const shareToken = await sharing.activeShareToken(
+      entry.session_id,
+      entry.share_id,
+      userId,
+      workspaceId,
+    );
+    response.json({ sessionId: entry.session_id, shareToken });
   });
   app.put(`/api${agendaOrderPath}`, async (request, response) => {
     const input = agendaOrderInput.parse(request.body);
@@ -164,10 +226,8 @@ export function installAgendaImport(
     const { id: ownerId, locale } = response.locals.user as User;
     if (workspaceId)
       await workspaceAccess(db, workspaceId, ownerId, ["admin", "editor"]);
-    const [importTable, scopeColumn] = workspaceId
-      ? ["workspace_agenda_imports", "workspace_id"]
-      : ["agenda_imports", "owner_id"];
-    const scope = workspaceId ?? ownerId;
+    const scope = agendaImportScope(ownerId, workspaceId);
+    const { importTable, scopeColumn, scopeId } = scope;
     const source =
       input.sourceReviewId && sourceRevision !== undefined
         ? {
@@ -194,14 +254,6 @@ export function installAgendaImport(
       };
     }
     const fingerprint = hashToken(JSON.stringify(fingerprintInput));
-    const findImport = async (sql: Sql = db) =>
-      (
-        await sql.all<ImportRow>(
-          `SELECT a.session_id,a.share_id,a.payload_hash,l.deleted_at,sw.workspace_id FROM ${importTable} a LEFT JOIN session_lifecycle l ON l.session_id=a.session_id LEFT JOIN session_workspaces sw ON sw.session_id=a.session_id WHERE a.${scopeColumn}=$1 AND a.request_id=$2`,
-          [scope, requestId],
-        )
-      )[0];
-
     const checkImport = (entry: ImportRow) => {
       if (entry.payload_hash !== fingerprint)
         return fail(
@@ -241,7 +293,7 @@ export function installAgendaImport(
       response.json({ sessionId: entry.session_id, shareToken });
     };
 
-    const existing = await findImport();
+    const existing = await findAgendaImport(db, scope, requestId);
     if (existing) {
       if (!existing.deleted_at) return respondWithExisting(existing);
       checkImport(existing);
@@ -276,7 +328,7 @@ export function installAgendaImport(
               ? [existing.session_id]
               : [existing.session_id, ownerId],
           );
-          const current = await findImport(sql);
+          const current = await findAgendaImport(sql, scope, requestId);
           if (
             !locked ||
             current?.session_id !== existing.session_id ||
@@ -341,7 +393,7 @@ export function installAgendaImport(
         const mapped = await sql.run(
           `INSERT INTO ${importTable}(${scopeColumn},request_id,session_id,share_id,payload_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(${scopeColumn},request_id) DO UPDATE SET session_id=excluded.session_id,share_id=excluded.share_id WHERE ${importTable}.session_id=$6 AND ${importTable}.payload_hash=excluded.payload_hash`,
           [
-            scope,
+            scopeId,
             requestId,
             session.id,
             link.id,
@@ -358,7 +410,7 @@ export function installAgendaImport(
         .json({ sessionId: session.id, shareToken: share.token });
     } catch (error) {
       if (error !== concurrentImport) throw error;
-      const winner = await findImport();
+      const winner = await findAgendaImport(db, scope, requestId);
       if (!winner || winner.deleted_at)
         return fail(409, "AGENDA_IMPORT_CONFLICT", "Retry the agenda import.");
       return respondWithExisting(winner);

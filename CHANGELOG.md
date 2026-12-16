@@ -4,6 +4,12 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-16
+
+### Fixed
+
+- The organizer application can reopen an existing MeetLoom agenda and retrieve its active visitor link after a page reload.
+
 ## [1.7.0] - 2026-12-16
 
 ### Added
