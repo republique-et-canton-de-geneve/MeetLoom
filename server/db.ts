@@ -26,6 +26,8 @@ const schema = [
   `CREATE TABLE IF NOT EXISTS auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at BIGINT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS invites (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, expires_at BIGINT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id))`,
   `CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id), payload TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS agenda_live_orders (session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, source_review_id TEXT NOT NULL, day_id TEXT NOT NULL, item_blocks TEXT NOT NULL, source_revision BIGINT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS agenda_live_orders_review_idx ON agenda_live_orders(source_review_id)`,
   `CREATE TABLE IF NOT EXISTS session_timer_defaults (session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, start_mode TEXT NOT NULL CHECK(start_mode IN ('now','planned')))`,
   `CREATE TABLE IF NOT EXISTS members (session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK(role IN ('editor','facilitator','viewer')), PRIMARY KEY(session_id,user_id))`,
   `CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, label TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at TEXT, created_at TEXT NOT NULL)`,

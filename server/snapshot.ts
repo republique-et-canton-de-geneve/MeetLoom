@@ -36,6 +36,7 @@ export const SNAPSHOT_TABLES = [
   "workspace_members",
   "workspace_invitations",
   "sessions",
+  "agenda_live_orders",
   "session_timer_defaults",
   "session_workspaces",
   "session_lifecycle",

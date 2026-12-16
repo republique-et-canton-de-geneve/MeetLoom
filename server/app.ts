@@ -63,6 +63,7 @@ import {
   agendaImportWorkspacesPath,
   installAgendaImport,
 } from "./agenda-import.js";
+import { agendaOrderPath } from "./agenda-order.js";
 import { audit } from "./audit.js";
 import {
   publicQuotas,
@@ -310,8 +311,14 @@ async function assembleWith(db: Database, config: AppConfig) {
     const crossSite = request.get("Sec-Fetch-Site") === "cross-site";
     const listsAgendaWorkspaces =
       request.method === "GET" && request.path === agendaImportWorkspacesPath;
+    const importMethod =
+      request.path === agendaImportPath
+        ? "POST"
+        : request.path === agendaOrderPath
+          ? "PUT"
+          : undefined;
     const importOrigin =
-      request.path === agendaImportPath || listsAgendaWorkspaces
+      importMethod || listsAgendaWorkspaces
         ? config.agendaImportOrigin
         : undefined;
     if (importOrigin) response.vary("Origin");
@@ -339,12 +346,13 @@ async function assembleWith(db: Database, config: AppConfig) {
     }
     if (
       importOrigin &&
+      importMethod &&
       request.method === "OPTIONS" &&
       request.get("Access-Control-Request-Method")
     ) {
       if (
         !trustedImportOrigin ||
-        request.get("Access-Control-Request-Method") !== "POST" ||
+        request.get("Access-Control-Request-Method") !== importMethod ||
         request.get("Access-Control-Request-Headers")?.trim().toLowerCase() !==
           "content-type"
       )
@@ -359,7 +367,7 @@ async function assembleWith(db: Database, config: AppConfig) {
         .set({
           "Access-Control-Allow-Origin": importOrigin,
           "Access-Control-Allow-Credentials": "true",
-          "Access-Control-Allow-Methods": "POST",
+          "Access-Control-Allow-Methods": importMethod,
           "Access-Control-Allow-Headers": "Content-Type",
         })
         .status(204)
@@ -375,10 +383,10 @@ async function assembleWith(db: Database, config: AppConfig) {
           ),
         );
       const expected = publicAccess(request, config).origin;
-      const allowedAgendaPost =
-        request.method === "POST" ? trustedImportOrigin : undefined;
+      const allowedAgendaRequest =
+        request.method === importMethod ? trustedImportOrigin : undefined;
       if (
-        !allowedAgendaPost &&
+        !allowedAgendaRequest &&
         (!supplied || supplied !== new URL(expected).origin)
       )
         return next(
@@ -388,9 +396,9 @@ async function assembleWith(db: Database, config: AppConfig) {
             "A matching request origin is required.",
           ),
         );
-      if (allowedAgendaPost)
+      if (allowedAgendaRequest)
         response.set({
-          "Access-Control-Allow-Origin": allowedAgendaPost,
+          "Access-Control-Allow-Origin": allowedAgendaRequest,
           "Access-Control-Allow-Credentials": "true",
         });
       // req.is() returns null for an empty DELETE despite a correct JSON header.
@@ -1508,7 +1516,13 @@ async function assembleWith(db: Database, config: AppConfig) {
     quotas: publicQuotas(config.quotas),
     linkVisited: operations.linkVisited,
   });
-  installAgendaImport(app, { db, defaultSound, sharing });
+  installAgendaImport(app, {
+    db,
+    defaultSound,
+    sharing,
+    saveOrder: (previous, next, author, sql, label) =>
+      save(previous, next, author, label, undefined, sql),
+  });
   installTransfersApi(app, { db, accessible, save });
   app.get("/api/sessions/:id/members", async (request, response) => {
     const { session } = await accessible(

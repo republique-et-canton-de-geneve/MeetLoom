@@ -45,9 +45,13 @@ A successful request returns 201. The same request ID and content return the cur
 
 An integration can add `?defaultStartMode=planned` to preselect “From scheduled time” in the timer controls of a newly created agenda. The facilitator still starts the timer. The selection applies when the planned start is available, and the query does not change the identity or settings of an existing import. The server keeps the preference in a separate table and returns it alongside the agenda on authenticated reads. The agenda document retains its format during a rolling update or image rollback.
 
-`GET /api/sessions/from-agenda/workspaces` lists workspace IDs and names where the signed-in organizer is an administrator or editor. Selecting one applies the normal workspace defaults and permissions to the imported agenda. Administrators and editors can recover the mapped visitor link while the agenda remains in that workspace.
+`GET /api/sessions/from-agenda/workspaces` lists workspace IDs and names where the signed-in organizer is an administrator or editor. Selecting one applies the normal workspace defaults and permissions to the imported agenda. Administrators and editors can recover the mapped visitor link while the agenda remains in that workspace. The response includes `supportsLiveOrder: true` when linked imports are available.
 
-An installation can additionally authorize one [same-site HTTPS organizer origin](docs/deployment.md#agenda-import-from-a-sibling-origin). The workspace listing, JSON import and import preflight use exact origin and route checks. The MeetLoom cookie, existing origin protections for other routes and visitor link permissions retain their original scope.
+A linked import includes a stable `sourceReviewId` (UUID), a monotonic `sourceRevision` (nonnegative integer) and a unique `sourceItemId` (UUID) on each flexible demonstration block. Keep the same import request ID when only the demonstration order or revision changes. The server stores the mapping separately from the agenda and visitor content.
+
+`PUT /api/sessions/from-agenda/order` takes `sourceReviewId`, `itemIds` (up to 3,000 unique UUIDs in the latest order), and `revision` (the source revision). It reorders imported demonstrations in existing slots across active agendas the caller can edit. Current and completed blocks, fixed slots and manually inserted blocks keep their positions. Unknown IDs are skipped and stale revisions are ignored. The response contains the numbers of matched agendas, updated agendas and agendas that could only partly match the requested order (`matched`, `updated` and `partial`). The usual session updates carry the new order to editors and visitors.
+
+An installation can additionally authorize one [same-site HTTPS organizer origin](docs/deployment.md#agenda-import-from-a-sibling-origin). The workspace listing, import, order update and their preflights use exact origin, route and method checks. The MeetLoom cookie, existing origin protections for other routes and visitor link permissions retain their original scope.
 
 ## Trust boundaries
 
