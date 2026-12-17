@@ -35,7 +35,7 @@ export const idSchema = z
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
   .refine((value) => !unsafeKeys.has(value), "Reserved identifier");
 export const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
-const dateSchema = z
+export const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((value) => {

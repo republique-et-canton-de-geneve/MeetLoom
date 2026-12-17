@@ -2,9 +2,10 @@ import type { Express } from "express";
 import { z } from "zod";
 import { createSession, newBlock } from "../shared/domain.js";
 import { folderPathSchema } from "../shared/folders.js";
-import type { SoundSettings, User } from "../shared/model.js";
+import type { Session, SoundSettings, User } from "../shared/model.js";
 import { parseRichText } from "../shared/richtext.js";
 import {
+  dateSchema,
   idSchema,
   sessionInputSchema,
   timeSchema,
@@ -66,6 +67,7 @@ const agendaInput = z
     folder: folderPathSchema.optional(),
     workspaceId: idSchema.optional(),
     startTime: timeSchema.optional(),
+    date: dateSchema.optional(),
     sourceReviewId: sourceUuid.optional(),
     sourceRevision: sourceRevision.optional(),
   })
@@ -129,6 +131,7 @@ const agendaInput = z
 
 interface ImportRow {
   session_id: string;
+  session_payload: string;
   share_id: string | null;
   payload_hash: string;
   deleted_at: string | null;
@@ -155,10 +158,19 @@ async function findAgendaImport(
   requestId: string,
 ) {
   const [entry] = await sql.all<ImportRow>(
-    `SELECT a.session_id,a.share_id,a.payload_hash,l.deleted_at,sw.workspace_id FROM ${importTable} a LEFT JOIN session_lifecycle l ON l.session_id=a.session_id LEFT JOIN session_workspaces sw ON sw.session_id=a.session_id WHERE a.${scopeColumn}=$1 AND a.request_id=$2`,
+    `SELECT a.session_id,s.payload AS session_payload,a.share_id,a.payload_hash,l.deleted_at,sw.workspace_id FROM ${importTable} a JOIN sessions s ON s.id=a.session_id LEFT JOIN session_lifecycle l ON l.session_id=a.session_id LEFT JOIN session_workspaces sw ON sw.session_id=a.session_id WHERE a.${scopeColumn}=$1 AND a.request_id=$2`,
     [scopeId, requestId],
   );
   return entry;
+}
+
+function existingAgendaResponse(entry: ImportRow, shareToken: string | null) {
+  const session = JSON.parse(entry.session_payload) as Session;
+  return {
+    sessionId: entry.session_id,
+    shareToken,
+    date: session.days[0].date,
+  };
 }
 
 interface Dependencies {
@@ -184,6 +196,7 @@ export function installAgendaImport(
       workspaces,
       supportsLiveOrder: true,
       supportsAgendaLookup: true,
+      supportsAgendaDate: true,
     });
   });
   app.get(`/api${agendaImportExistingPath}`, async (request, response) => {
@@ -210,7 +223,7 @@ export function installAgendaImport(
       userId,
       workspaceId,
     );
-    response.json({ sessionId: entry.session_id, shareToken });
+    response.json(existingAgendaResponse(entry, shareToken));
   });
   app.put(`/api${agendaOrderPath}`, async (request, response) => {
     const input = agendaOrderInput.parse(request.body);
@@ -221,8 +234,16 @@ export function installAgendaImport(
     const defaultStartMode = defaultStartModeInput.parse(
       request.query.defaultStartMode,
     );
-    const { requestId, workspaceId, blockDurations, sourceRevision, ...input } =
-      agendaInput.parse(request.body);
+    // The date is a creation preference. Exclude it to preserve older import
+    // fingerprints and keep retries idempotent when the prospective date changes.
+    const {
+      requestId,
+      workspaceId,
+      blockDurations,
+      sourceRevision,
+      date,
+      ...input
+    } = agendaInput.parse(request.body);
     const { id: ownerId, locale } = response.locals.user as User;
     if (workspaceId)
       await workspaceAccess(db, workspaceId, ownerId, ["admin", "editor"]);
@@ -290,7 +311,7 @@ export function installAgendaImport(
           ownerId,
           source,
         );
-      response.json({ sessionId: entry.session_id, shareToken });
+      response.json(existingAgendaResponse(entry, shareToken));
     };
 
     const existing = await findAgendaImport(db, scope, requestId);
@@ -303,6 +324,7 @@ export function installAgendaImport(
     session.folder = input.folder;
     session.sound = await defaultSound();
     const day = session.days[0];
+    if (date) day.date = date;
     day.blocks = input.blocks.map((block, index) =>
       newBlock(locale, {
         title: block.title,
@@ -312,7 +334,7 @@ export function installAgendaImport(
       }),
     );
     try {
-      const share = await db.transaction(async (sql) => {
+      const result = await db.transaction(async (sql) => {
         const candidate = workspaceId
           ? await applyWorkspaceDefaults(sql, session, workspaceId, ownerId)
           : sessionInputSchema.parse(session);
@@ -403,11 +425,9 @@ export function installAgendaImport(
         );
         // Roll back the candidate session and share if a concurrent retry won.
         if (!mapped) throw concurrentImport;
-        return link;
+        return { shareToken: link.token, date: candidate.days[0].date };
       });
-      response
-        .status(201)
-        .json({ sessionId: session.id, shareToken: share.token });
+      response.status(201).json({ sessionId: session.id, ...result });
     } catch (error) {
       if (error !== concurrentImport) throw error;
       const winner = await findAgendaImport(db, scope, requestId);

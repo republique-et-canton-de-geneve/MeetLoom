@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { readConfig } from "../server/config.js";
 import { hashToken } from "../server/security.js";
 import { takeSnapshot } from "../server/snapshot.js";
+import { DEFAULT_TIMEZONE, localDate } from "../shared/domain.js";
 import type { Session, SessionResponse } from "../shared/model.js";
 import { richTextToPlain, serializeRichText } from "../shared/richtext.js";
 import { sessionInputSchema } from "../shared/validation.js";
@@ -196,6 +197,111 @@ test("an imported start time keeps the exact hour and minute on the agenda and i
   }
 });
 
+test("an explicit agenda date applies only at creation and preserves older import fingerprints", async (t) => {
+  const h = await harness(t);
+  await h.setup();
+  const input = {
+    requestId: randomUUID(),
+    title: "Review",
+    durationMinutes: 60,
+    blocks: [{ title: "Demo" }],
+  };
+  const before = localDate(new Date(), DEFAULT_TIMEZONE);
+  const legacy = await h.owner.request(endpoint, "POST", input);
+  assert.equal(legacy.status, 201);
+  const after = localDate(new Date(), DEFAULT_TIMEZONE);
+  assert.ok([before, after].includes(legacy.body.date));
+  const [record] = await h.db.all<{ payload_hash: string }>(
+    "SELECT payload_hash FROM agenda_imports WHERE request_id=$1",
+    [input.requestId],
+  );
+  const originalFingerprint = hashToken(
+    JSON.stringify({
+      title: input.title,
+      durationMinutes: input.durationMinutes,
+      blocks: [{ title: "Demo", facilitator: "" }],
+    }),
+  );
+  assert.equal(record.payload_hash, originalFingerprint);
+  const legacyRetry = await h.owner.request(endpoint, "POST", {
+    ...input,
+    date: "2028-02-29",
+  });
+  assert.equal(legacyRetry.status, 200);
+  assert.deepEqual(legacyRetry.body, legacy.body);
+
+  const requested = { ...input, requestId: randomUUID(), date: "2028-02-29" };
+  const created = await h.owner.request(
+    plannedStartEndpoint,
+    "POST",
+    requested,
+  );
+  assert.equal(created.status, 201);
+  assert.equal(created.body.date, requested.date);
+  const path = `/sessions/${created.body.sessionId}`;
+  const { session }: SessionResponse = (await h.owner.request(path)).body;
+  assert.equal(session.days[0].date, requested.date);
+  const visitor = await h
+    .client()
+    .request(`/public/${created.body.shareToken}`);
+  assert.equal(visitor.body.session.days[0].date, requested.date);
+  const nextDate = "2028-03-07";
+  const repeat = await h.owner.request(endpoint, "POST", {
+    ...requested,
+    date: nextDate,
+  });
+  assert.equal(repeat.status, 200);
+  assert.deepEqual(repeat.body, created.body);
+  const [datedRecord] = await h.db.all<{ payload_hash: string }>(
+    "SELECT payload_hash FROM agenda_imports WHERE request_id=$1",
+    [requested.requestId],
+  );
+  assert.equal(datedRecord.payload_hash, originalFingerprint);
+
+  const edited = await h.owner.request(path, "PUT", {
+    version: session.version,
+    session: { ...session, days: [{ ...session.days[0], date: nextDate }] },
+  });
+  assert.equal(edited.status, 200);
+  const lookup = await h.owner.request(existingEndpoint(requested.requestId));
+  assert.equal(lookup.status, 200);
+  assert.deepEqual(lookup.body, { ...created.body, date: nextDate });
+  const editedRetry = await h.owner.request(endpoint, "POST", requested);
+  assert.equal(editedRetry.status, 200);
+  assert.deepEqual(editedRetry.body, lookup.body);
+
+  const trashed = await h.owner.request(`${path}/trash`, "POST", {
+    version: edited.body.session.version,
+  });
+  assert.equal(trashed.status, 200);
+  const replacement = await h.owner.request(endpoint, "POST", {
+    ...requested,
+    date: "2028-03-14",
+  });
+  assert.equal(replacement.status, 201);
+  assert.notEqual(replacement.body.sessionId, created.body.sessionId);
+  assert.equal(replacement.body.date, "2028-03-14");
+
+  for (const date of [
+    "2026-02-29",
+    "2028-02-30",
+    "2028-2-29",
+    "2028-02-29T00:00:00Z",
+    " 2028-02-29",
+    "",
+    null,
+    20280229,
+  ]) {
+    const invalid = await h.owner.request(endpoint, "POST", {
+      ...input,
+      requestId: randomUUID(),
+      date,
+    });
+    assert.equal(invalid.status, 400, JSON.stringify(invalid.body));
+  }
+  assert.equal((await h.owner.request("/sessions")).body.sessions.length, 2);
+});
+
 test("fixed opening and closing blocks reserve their time before distributing the demos", async (t) => {
   const h = await harness(t);
   await h.setup();
@@ -364,6 +470,7 @@ test("imports are idempotent per owner and respect revocation until the agenda i
   assert.deepEqual(retried.body, {
     sessionId: result.sessionId,
     shareToken: renewed.body.token,
+    date: result.date,
   });
   assert.deepEqual((await h.owner.request(lookupPath)).body, retried.body);
   assert.notEqual(renewed.body.token, result.shareToken);
@@ -379,6 +486,7 @@ test("imports are idempotent per owner and respect revocation until the agenda i
   assert.deepEqual(afterRevocationLookup.body, {
     sessionId: result.sessionId,
     shareToken: null,
+    date: result.date,
   });
   assert.equal((await h.owner.request(sharesPath)).body.shares.length, 0);
   assert.equal((await h.owner.request("/sessions")).body.sessions.length, 1);
@@ -611,6 +719,7 @@ test("workspace imports share one agenda with editors and enforce workspace visi
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.workspaces, [{ id: workspace.id, name: "Team" }]);
   assert.equal(list.body.supportsAgendaLookup, true);
+  assert.equal(list.body.supportsAgendaDate, true);
   assert.equal(list.headers.get("Access-Control-Allow-Origin"), hubOrigin);
   assert.equal(list.headers.get("Access-Control-Allow-Credentials"), "true");
   assert.deepEqual(
@@ -746,6 +855,7 @@ test("workspace imports share one agenda with editors and enforce workspace visi
     ...input,
     requestId: randomUUID(),
     startTime: "15:45",
+    date: "2028-02-29",
   });
   assert.equal(scheduled.status, 201, JSON.stringify(scheduled.body));
   const workspaceAgenda = await h.owner.request(
@@ -753,6 +863,8 @@ test("workspace imports share one agenda with editors and enforce workspace visi
   );
   assert.equal(workspaceAgenda.body.session.workspaceId, workspace.id);
   assert.equal(workspaceAgenda.body.session.days[0].startTime, "15:45");
+  assert.equal(workspaceAgenda.body.session.days[0].date, "2028-02-29");
+  assert.equal(scheduled.body.date, "2028-02-29");
   const unchanged = await editor.client.request(`/workspaces/${workspace.id}`);
   assert.equal(unchanged.body.workspace.settings.defaults.startTime, "10:30");
 
