@@ -4,6 +4,8 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-17
+
 ### Added
 
 - Agenda imports can set the first day's date from an organizer application and retrieve the actual date of an existing agenda on reopening.
