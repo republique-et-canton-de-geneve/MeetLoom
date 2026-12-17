@@ -86,6 +86,7 @@ test("a linked import retains its agenda and link across new order revisions", a
   const retry = await h.owner.request(endpoint, "POST", {
     ...input,
     sourceRevision: 3,
+    date: "2028-03-07",
     blocks,
   });
   assert.equal(retry.status, 200);
