@@ -48,7 +48,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "read-excel-file": "^9.3.27",
+    "read-excel-file": "^9.3.28",
     "saxes": "^6.0.0",
     "undici": "^8.14.1",
     "zod": "^4.6.7"
