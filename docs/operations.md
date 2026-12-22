@@ -127,14 +127,14 @@ Limits are counted in memory, by each server instance:
 | Saving one's profile or deleting one's account                      | 20 per 15 minutes, shared | Account         |
 | Backups, export, import and restore                                 | 30 per 15 minutes, shared | Account         |
 | AI requests, by feature; file import                                | 10 to 20 per minute       | Network address |
-| Answers to a form                                                   | 30 per 10 minutes         | Network address |
+| Answers to a form                                                   | 1,000 per 10 minutes      | Network address |
 | Visitor comments                                                    | 20 per minute             | Network address |
 | MCP connectors                                                      | 120 per minute            | Network address |
 | Problem reports                                                     | 10 per hour               | Account         |
 
 Beyond a budget, the server answers HTTP 429 with `RATE_LIMITED`; honor `Retry-After` before retrying. IPv6 addresses are grouped by `/56` subnet.
 
-People behind the same public address share its budgets. The general one leaves room for a meeting room of several hundred visitors whose pages refresh every three seconds (see the [load test](../loadtest/README.md)). The one for form answers is much smaller: if everybody in a large room answers the same form at once from one address, some of them have to try again a few minutes later.
+People behind the same public address share its budgets. The general one leaves room for a meeting room of several hundred visitors whose pages refresh every three seconds (see the [load test](../loadtest/README.md)). The one for form answers lets the whole room answer at once. The one for visitor comments is much smaller: if many people comment within the same minute from one address, some of them have to try again a moment later.
 
 What visitors can store is limited too. A published form keeps at most 5,000 responses and 100 MiB of answers and images, then answers `FORM_FULL` until responses are deleted. A visitor link keeps at most 2,000 comments, then answers `VISITOR_COMMENT_LIMIT`.
 

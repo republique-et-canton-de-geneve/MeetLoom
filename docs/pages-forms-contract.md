@@ -81,7 +81,7 @@ The checks and the insertion share one transaction that locks the publication, s
 
 Identity comes only from the server's own sign-in. `anonymous` never stores it, `automatic` stores the signed-in account, and `optional` stores it only if the person asks for it. Someone who is not signed in always stays anonymous. The page says which applies before sending.
 
-Anyone who holds a link can send data, so storage is bounded: 5,000 responses and 100 MiB per published form. Deleting responses frees room. One network address can send 30 responses in 10 minutes to each server instance: a large room behind a single public address can reach this limit.
+Anyone who holds a link can send data, so storage is bounded: 5,000 responses and 100 MiB per published form. Deleting responses frees room. One network address can send 1,000 responses in 10 minutes to each server instance, so that a large room behind a single public address can answer at once.
 
 ## What visitors receive
 

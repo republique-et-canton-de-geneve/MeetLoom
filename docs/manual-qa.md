@@ -2,6 +2,16 @@
 
 Dated records of what was checked by hand, in a browser or with real files, most recent first; the first checks of September 2026 are grouped by subject further down. Interface labels are quoted in the language used for the test. A record describes the version of that day: for the current state and what is left to check, see [status and known limits](status.md).
 
+## Durations, links and form answers — December 22, 2026
+
+In headless Chromium, on the production build with SQLite and fictional data, before and after the fixes:
+
+- **Durations of 90 to 1,440 minutes.** Before, the field was 16 px wide in the agenda and 4 px when durations had their own column. Now every digit shows in both layouts, on a phone-sized window, in the overview, the details panel, the overview of parallel rooms and the side-by-side view. On hover, − and + stay inside the cell and leave the drag handle free.
+- **Link form.** Before, clicking **Apply**, or reaching it with Tab and pressing Enter, closed the editor without the link. Now the link is saved in both cases, as with Enter in the address field. A text color was applied and saved, Shift+Tab reached the toolbar with the editor still open, and clicking elsewhere still closed it.
+- **Form answers.** The API test sends 300 answers from one address. Before, 270 were refused with HTTP 429. This was not tried with a real room.
+
+Safari and Firefox were not available for these checks.
+
 ## Live order for linked agenda imports — December 15, 2026
 
 On a local Chromium setup with both applications and synthetic data, an organizer sorted eight demonstrations while the introduction was running. An already-open MeetLoom editor and an anonymous visitor page received the new order. The agenda and link IDs, block IDs, timings and running introduction stayed intact. Moving a demonstration manually also synchronized. Replaying the revised import kept the same agenda and link. When a second tab reordered demonstrations while creation was delayed, the new agenda caught up to the latest order after creation.

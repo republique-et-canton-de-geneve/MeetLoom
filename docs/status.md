@@ -36,7 +36,7 @@ These depend on your services, browsers and workstations. Automated tests replac
 - **Always-on-top window.** Only Chrome and Edge on a computer keep it above other applications. Elsewhere, it is an ordinary window.
 - **Accessibility.** The code follows automated accessibility rules, but no full audit was carried out.
 - **SQLite serves one instance only.** Several pods need PostgreSQL.
-- **Request limits are counted by each instance,** and people behind one public address share them. See [rate limits](operations.md#rate-limits-and-proxy-configuration), in particular if a large room answers a form all at once.
+- **Request limits are counted by each instance,** and people behind one public address share them. See [rate limits](operations.md#rate-limits-and-proxy-configuration), in particular if many people in one room send visitor comments at the same time.
 
 ## Size limits
 

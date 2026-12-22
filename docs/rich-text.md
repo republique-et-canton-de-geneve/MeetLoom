@@ -6,7 +6,7 @@ Descriptions, column fields and page sections accept formatted text. This page d
 
 The editor uses the free [Tiptap / ProseMirror](https://tiptap.dev/docs/editor/getting-started/overview) extensions: bold, italic, underline, bulleted and numbered lists, nested tasks, links, color and highlighting. It needs no Tiptap subscription or remote service. Only the active cell mounts an editor, which keeps large agendas responsive.
 
-A formatted value is `meetloom:richtext:v1:` followed by a JSON document. Plain text from older agendas remains valid. `shared/richtext.ts` accepts only known nodes and attributes, up to 30,000 characters, 24 levels and 2,000 nodes. Links allow `http`, `https` and `mailto`, without credentials; type the address and press Enter to apply it. Colors are simple HEX values.
+A formatted value is `meetloom:richtext:v1:` followed by a JSON document. Plain text from older agendas remains valid. `shared/richtext.ts` accepts only known nodes and attributes, up to 30,000 characters, 24 levels and 2,000 nodes. Links allow `http`, `https` and `mailto`, without credentials. Colors are simple HEX values.
 
 React components render each node through the [Tiptap static renderer](https://tiptap.dev/docs/editor/api/utilities/static-renderer), so HTML typed by a user is never executed. An invalid document is shown as plain text.
 

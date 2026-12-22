@@ -4,6 +4,12 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+### Fixed
+
+- The agenda shows every digit of a duration. A block of 120 minutes showed "12", and nothing could be read when durations had their own column.
+- In the text editor, clicking **Apply** adds the link. The editor closed without it, and only Enter worked. It also stays open when you pick a text color or move through its toolbar with the keyboard.
+- A large room can answer a form at once from the same network address: 1,000 answers in 10 minutes instead of 30.
+
 ## [1.7.2] - 2026-12-17
 
 ### Added

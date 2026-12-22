@@ -4,16 +4,19 @@ Last updated: December 22, 2026. Read this file first when continuing in Codex, 
 
 ## Current stopping point
 
-**Documentation refresh, December 22, 2026** (branch `claude/affectionate-bardeen-ui5npj`: documentation, code comments and one test, no change of behavior). The user asked for a more useful README and up-to-date documentation, and for the removal of every mention of the products used as references.
+**Documentation refresh and three fixes, December 22, 2026** (branch `claude/affectionate-bardeen-ui5npj`). The user asked for a more useful README and up-to-date documentation, and for the removal of every mention of the products used as references. Reading the code against the documentation showed three defects, which the user asked to fix in the same pull request.
 
 - `README.md` is rewritten for people who use, install or operate MeetLoom, with screenshots taken from 1.7.2 on fictional data (`docs/images/`).
 - The guides were checked against the code of 1.7.2 and rewritten or corrected. The [user guide](user-guide.md) covers everyday use with the exact interface labels; [status.md](status.md) is now a short page of current checks and limits.
 - Four working documents are deleted because they compared products or described work done long ago: the feature comparison, the market research, the first implementation plan and the engineering audit. Git history keeps them. MeetLoom is now described for itself: do not reintroduce comparisons with other products (rule in `AGENTS.md`).
 - `tests/docs.test.ts` fails when a relative link or an anchor in the documentation is broken, or when a variable read by `server/config.ts` is missing from the README or `.env.example`.
-- Reading the code against the documentation showed three defects, listed under [Remaining work](#remaining-work-in-order). They are not fixed: the request was about documentation.
-- **Checks, Node.js 24, December 22, 2026:** lint, unused code, types, 502 tests on SQLite (the multi-pod test needs PostgreSQL and is skipped), build and formatting pass. The README quick start was replayed in a clean copy: the server answers and asks for the first account. Not run here: Docker Compose (no Docker daemon), PostgreSQL tests and browser journeys, which CI runs.
+- **Durations:** the agenda shows every digit. The − and + buttons, hidden until hover, took the width of the field. The field is now as wide as its digits, the time column 112 px and the separate duration column 100 px (`src/TimeFields.tsx`, `src/Editor.tsx`, `src/editor-tools.css`).
+- **Links:** the rich-text editor stays open while the focus moves between its own controls, so **Apply** adds the link with the mouse and the keyboard, and the text color works (`src/RichTextEditor.tsx`).
+- **Forms:** one network address can send 1,000 answers in 10 minutes instead of 30 (`formAnswers` in `server/quotas.ts`). What a form can store in total does not change.
+- Each fix has a test that fails without it, in `e2e/02-agenda.spec.ts` and `tests/public-quotas.test.ts`. The [manual record](manual-qa.md) says what was looked at in the browser.
+- **Checks, Node.js 24, December 22, 2026:** lint, unused code, types, 504 tests on SQLite (the multi-pod test needs PostgreSQL and is skipped), the 40 browser journeys, build and formatting pass. The README quick start was replayed in a clean copy: the server answers and asks for the first account. Not run here: Docker Compose (no Docker daemon) and the PostgreSQL tests, which CI runs.
 
-**Next action:** the user's review of the pull request. No release is needed for documentation.
+**Next action:** the user's review of the pull request. The three fixes reach installations with the next release, when the user asks for it.
 
 ## Requirements and decisions to preserve
 
@@ -40,10 +43,7 @@ Last updated: December 22, 2026. Read this file first when continuing in Codex, 
 ## Remaining work, in order
 
 1. **User feedback:** fix the defects the user confirms.
-2. **Defects seen on December 22, 2026, in 1.7.2, not fixed:**
-   - The digits of a duration are cut in the agenda: a 120-minute block shows "12", and nothing readable is left when durations have their own column. `.duration-field input` (`src/editor-tools.css`) shrinks to about 16 px. Reproduced in headless Chromium.
-   - In the rich-text link form, clicking **Apply** closes the editor without adding the link; pressing Enter works (`rich-link-form` in `src/RichTextEditor.tsx`). Reproduced in headless Chromium; first noted on October 9.
-   - A form accepts 30 responses per 10 minutes from one network address and server instance (`server/content-api.ts`). A large room behind one public address can reach it when everyone answers the closing form at once. Seen in the code, not reproduced.
+2. **Visitor comments from a large room:** one network address can send 20 per minute to each server instance (`server/sharing.ts`), so some are refused when many people comment at the same time. Seen in the code, not reproduced. Ask the user before changing it.
 3. **Environment checks still open:** proposals of the AI assistant with the real internal LLM (connected); first-time account creation with the real identity provider (an existing account signed in automatically on December 9); Office exports, audible alerts and the floating timer above native PowerPoint on the intended workstation. SMTP works. Record real evidence in `manual-qa.md`; mocks and API tests are not validation of those services.
 4. **Operations:** have the operator test a PostgreSQL backup and restore ([guide](operations.md#back-up-and-restore)) and an upgrade and rollback in development before relying on production data.
 5. **Accessibility:** add an axe audit of the main screens to the browser journeys and publish a statement ([recommendations](architecture-review.md#recommendations)).

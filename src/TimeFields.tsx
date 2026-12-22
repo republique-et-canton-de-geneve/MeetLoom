@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   createContext,
   useContext,
   useEffect,
@@ -218,6 +219,11 @@ export function DurationField({
       {stepButton(-1)}
       <input
         ref={input}
+        style={
+          {
+            "--digits": Math.min(4, Math.max(2, draft.length)),
+          } as CSSProperties
+        }
         value={draft}
         inputMode="numeric"
         aria-label={label}

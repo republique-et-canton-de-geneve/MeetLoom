@@ -142,7 +142,7 @@ export interface AppConfig {
   mailTransport?: MailTransport;
   /** Caps on data stored through public links; defaults in quotas.ts. */
   quotas?: Partial<PublicQuotas>;
-  /** Requests per minute across the API; defaults in quotas.ts. */
+  /** Requests accepted across the API; defaults in quotas.ts. */
   requestBudget?: Partial<RequestBudget>;
   /** Where administrators forward user reports; "" hides the link. */
   feedbackIssuesUrl?: string;
@@ -1636,6 +1636,7 @@ async function assembleWith(db: Database, config: AppConfig) {
     authenticated,
     rateLimits: config.rateLimits,
     quotas: publicQuotas(config.quotas),
+    answerBudget: budget.formAnswers,
   });
   await installAiApi(app, {
     db,
