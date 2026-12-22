@@ -4,26 +4,14 @@ Last updated: December 22, 2026. Read this file first when continuing in Codex, 
 
 ## Current stopping point
 
-**Open pull requests merged, December 22, 2026.** The user asked to merge the documentation refresh and to handle the other open pull requests. All three are on `main`.
+**Version 1.7.3, December 22, 2026.** The user asked for this release. The commit that sets the version is the one to publish.
 
-- **[#132](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/132)**, `f0bd5d8`: the documentation refresh and three fixes described below.
-- **[#131](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/131)**, `2684fb5`: 12 minor and patch updates of production dependencies, among them Tiptap 3.35.3, docx 9.18.0, lucide-react 1.94.0 and the MCP SDK 1.32.3. The upgrade notes of the MCP SDK concern parts MeetLoom does not use (its Express helper and its event store). docx now refuses malformed colors; MeetLoom only stores `#rrggbb`.
-- **[#127](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/127)**, `6f2b1d2`: helmet 9. Its breaking changes do not concern the configuration in `server/app.ts`, and the server sends the same headers as with 8.3.0.
-- **Checks:** before merging, both updates were combined with `main` in a separate copy: lint, unused code, types, formatting, build, 504 tests on SQLite and the 40 browser journeys pass. `main` at `6f2b1d2` holds exactly those files. Its CI run `51073136090`, PostgreSQL tests included, and its Security run `51073136183` pass.
+- **Content since 1.7.2:** the three fixes and the documentation refresh of the same day, and dependency updates. The [journal](#journal) describes both.
+- **Upgrade:** no change to the database, the settings or the manifests. 1.7.2 and 1.7.3 pods can run side by side, and going back to 1.7.2 needs nothing more than its image.
+- **Lint tools:** minimatch and semver are updated in the lockfile, which closes the last two known advisories. They are development tools and were never in the image.
+- **Publication:** **Actions → Release GitHub and Docker Hub** runs on `main` once this change is merged. The [GitHub Release](https://github.com/republique-et-canton-de-geneve/MeetLoom/releases/tag/v1.7.3) appears only when the image is published, with its name and digest in `meetloom-image.json`. If the release is missing, read the last run of that workflow.
 
-**Documentation refresh and three fixes, December 22, 2026.** The user asked for a more useful README and up-to-date documentation, and for the removal of every mention of the products used as references. Reading the code against the documentation showed three defects, which the user asked to fix in the same pull request.
-
-- `README.md` is rewritten for people who use, install or operate MeetLoom, with screenshots taken from 1.7.2 on fictional data (`docs/images/`).
-- The guides were checked against the code of 1.7.2 and rewritten or corrected. The [user guide](user-guide.md) covers everyday use with the exact interface labels; [status.md](status.md) is now a short page of current checks and limits.
-- Four working documents are deleted because they compared products or described work done long ago: the feature comparison, the market research, the first implementation plan and the engineering audit. Git history keeps them. MeetLoom is now described for itself: do not reintroduce comparisons with other products (rule in `AGENTS.md`).
-- `tests/docs.test.ts` fails when a relative link or an anchor in the documentation is broken, or when a variable read by `server/config.ts` is missing from the README or `.env.example`.
-- **Durations:** the agenda shows every digit. The − and + buttons, hidden until hover, took the width of the field. The field is now as wide as its digits, the time column 112 px and the separate duration column 100 px (`src/TimeFields.tsx`, `src/Editor.tsx`, `src/editor-tools.css`).
-- **Links:** the rich-text editor stays open while the focus moves between its own controls, so **Apply** adds the link with the mouse and the keyboard, and the text color works (`src/RichTextEditor.tsx`).
-- **Forms:** one network address can send 1,000 answers in 10 minutes instead of 30 (`formAnswers` in `server/quotas.ts`). What a form can store in total does not change.
-- Each fix has a test that fails without it, in `e2e/02-agenda.spec.ts` and `tests/public-quotas.test.ts`. The [manual record](manual-qa.md) says what was looked at in the browser.
-- **Checks, Node.js 24, December 22, 2026:** lint, unused code, types, 504 tests on SQLite (the multi-pod test needs PostgreSQL and is skipped), the 40 browser journeys, build and formatting pass. The README quick start was replayed in a clean copy: the server answers and asks for the first account. Not run here: Docker Compose (no Docker daemon) and the PostgreSQL tests, which CI runs.
-
-**Next action:** the three fixes and the updates reach installations with the next release, when the user asks for it.
+**Next action:** the user updates the installation ([guide](deployment.md#4-update-after-a-new-release)) and says what they see. An agent does not deploy.
 
 ## Requirements and decisions to preserve
 
@@ -55,7 +43,6 @@ Last updated: December 22, 2026. Read this file first when continuing in Codex, 
 4. **Operations:** have the operator test a PostgreSQL backup and restore ([guide](operations.md#back-up-and-restore)) and an upgrade and rollback in development before relying on production data.
 5. **Accessibility:** add an axe audit of the main screens to the browser journeys and publish a statement ([recommendations](architecture-review.md#recommendations)).
 6. **Held dependencies:** TypeScript 7 (a workflow opens an issue when typescript-eslint supports it) and Node.js 26, LTS since October 28, 2026 (version 26.13.0): the move can be planned. Change the Dockerfile, `engines`, CI and `@types/node` together.
-7. **Advisories in the lint tools:** minimatch (low) and semver (moderate) come with ESLint and its plugins. They are development tools only: production dependencies have no known vulnerability. `npm audit fix` updates four lockfile entries.
 
 ## Tooling and local caveats
 
@@ -69,6 +56,25 @@ Last updated: December 22, 2026. Read this file first when continuing in Codex, 
 ## Journal
 
 Most recent first. Entries are kept as written; only their references to other products were removed.
+
+**Open pull requests merged, December 22, 2026.** The user asked to merge the documentation refresh and to handle the other open pull requests. All three are on `main`.
+
+- **[#132](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/132)**, `f0bd5d8`: the documentation refresh and three fixes described below.
+- **[#131](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/131)**, `2684fb5`: 12 minor and patch updates of production dependencies, among them Tiptap 3.35.3, docx 9.18.0, lucide-react 1.94.0 and the MCP SDK 1.32.3. The upgrade notes of the MCP SDK concern parts MeetLoom does not use (its Express helper and its event store). docx now refuses malformed colors; MeetLoom only stores `#rrggbb`.
+- **[#127](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/127)**, `6f2b1d2`: helmet 9. Its breaking changes do not concern the configuration in `server/app.ts`, and the server sends the same headers as with 8.3.0.
+- **Checks:** before merging, both updates were combined with `main` in a separate copy: lint, unused code, types, formatting, build, 504 tests on SQLite and the 40 browser journeys pass. `main` at `6f2b1d2` holds exactly those files. Its CI run `51073136090`, PostgreSQL tests included, and its Security run `51073136183` pass.
+
+**Documentation refresh and three fixes, December 22, 2026.** The user asked for a more useful README and up-to-date documentation, and for the removal of every mention of the products used as references. Reading the code against the documentation showed three defects, which the user asked to fix in the same pull request.
+
+- `README.md` is rewritten for people who use, install or operate MeetLoom, with screenshots taken from 1.7.2 on fictional data (`docs/images/`).
+- The guides were checked against the code of 1.7.2 and rewritten or corrected. The [user guide](user-guide.md) covers everyday use with the exact interface labels; [status.md](status.md) is now a short page of current checks and limits.
+- Four working documents are deleted because they compared products or described work done long ago: the feature comparison, the market research, the first implementation plan and the engineering audit. Git history keeps them. MeetLoom is now described for itself: do not reintroduce comparisons with other products (rule in `AGENTS.md`).
+- `tests/docs.test.ts` fails when a relative link or an anchor in the documentation is broken, or when a variable read by `server/config.ts` is missing from the README or `.env.example`.
+- **Durations:** the agenda shows every digit. The − and + buttons, hidden until hover, took the width of the field. The field is now as wide as its digits, the time column 112 px and the separate duration column 100 px (`src/TimeFields.tsx`, `src/Editor.tsx`, `src/editor-tools.css`).
+- **Links:** the rich-text editor stays open while the focus moves between its own controls, so **Apply** adds the link with the mouse and the keyboard, and the text color works (`src/RichTextEditor.tsx`).
+- **Forms:** one network address can send 1,000 answers in 10 minutes instead of 30 (`formAnswers` in `server/quotas.ts`). What a form can store in total does not change.
+- Each fix has a test that fails without it, in `e2e/02-agenda.spec.ts` and `tests/public-quotas.test.ts`. The [manual record](manual-qa.md) says what was looked at in the browser.
+- **Checks, Node.js 24, December 22, 2026:** lint, unused code, types, 504 tests on SQLite (the multi-pod test needs PostgreSQL and is skipped), the 40 browser journeys, build and formatting pass. The README quick start was replayed in a clean copy: the server answers and asks for the first account. Not run here: Docker Compose (no Docker daemon) and the PostgreSQL tests, which CI runs.
 
 **Live order for linked agenda imports, December 15, 2026.** An authenticated integration can synchronize the order of imported demonstrations in the same editable personal or workspace agenda. Stable source identifiers and revisions are stored outside the existing agenda document. The import capability flag lets an organizer application keep exporting to older versions. Agendas imported before linking continue through the original workflow. See the [API description](../ARCHITECTURE.md) and [manual QA](manual-qa.md). Verified locally with the organizer application and unpublished.
 

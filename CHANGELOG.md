@@ -4,6 +4,8 @@ User-visible changes, newest first. Internal changes (refactors, tests, CI, depe
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-22
+
 ### Fixed
 
 - The agenda shows every digit of a duration. A block of 120 minutes showed "12", and nothing could be read when durations had their own column.
