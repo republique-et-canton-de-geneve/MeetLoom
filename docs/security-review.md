@@ -45,4 +45,4 @@ The subsequent image-form and folder work passed **16/16 on SQLite and 16/16 on 
 - The added transfer and sharing checks re-read permissions inside their transaction. This is not a formal proof that every endpoint's authorization is linearizable against every simultaneous revocation.
 - SMTP reminders require opt-in and recheck recipient/access before building the message. SMTP acceptance followed by a crash before recording success can cause repeated delivery; exactly-once delivery is not promised.
 - The MCP connector uses explicit personal tokens; no OAuth discovery/DCR, publication, participant identity access, or form-response access through MCP tools.
-- Functional parity and user acceptance remain tracked in [product-parity.md](product-parity.md), independently of the security review.
+- Manual checks and user acceptance are tracked in [manual-qa.md](manual-qa.md), independently of the security review.

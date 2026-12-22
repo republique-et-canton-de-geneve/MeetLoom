@@ -2,7 +2,7 @@
 
 Please report suspected vulnerabilities privately through GitHub's private vulnerability reporting when enabled, or directly to the repository owner. Do not put private agendas, visitor tokens, credentials, or infrastructure details in public issues.
 
-MeetLoom 0.1 is in production use. Deploy behind HTTPS with a canonical `APP_ORIGIN`, secure cookies, a protected bootstrap token, PostgreSQL backups, and a trusted internal AI endpoint if enabled. The OpenShift guide documents deployment boundaries and remaining environment-specific checks.
+MeetLoom is used in production. Security fixes ship in new releases, so keep your installation up to date. Deploy behind HTTPS with the exact public address in `APP_ORIGIN`, secure cookies, a protected bootstrap token, PostgreSQL backups, and a trusted AI endpoint if you enable one. The [deployment guide](docs/deployment.md) covers each point, and the [status page](docs/status.md) lists what remains to be checked in your own environment.
 
 Visitor filtering is enforced by server-side allowlist projections. Never replace it with CSS hiding. Both authenticated and anonymous API contracts must be tested when changing session fields, sharing, export, timer or synchronization behavior.
 

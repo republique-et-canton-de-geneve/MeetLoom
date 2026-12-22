@@ -1777,7 +1777,7 @@
   background: transparent;
   padding: 0;
 }
-/* Overlaps are stated plainly, like the SessionLab banner. */
+/* Overlaps are stated plainly, in a banner. */
 .schedule-overlap {
   display: flex;
   align-items: center;

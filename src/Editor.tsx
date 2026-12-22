@@ -819,7 +819,7 @@ export default function Editor({
   };
   // Groups and parallel activities are logical containers: their header
   // only carries the time, the duration computed from their activities and
-  // a title, like SessionLab.
+  // a title.
   const containerHeader = (
     block: Block,
     startMinute: number,

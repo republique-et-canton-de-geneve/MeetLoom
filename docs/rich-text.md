@@ -1,15 +1,30 @@
 # Rich text and preparation
 
-The editor uses the free [Tiptap / ProseMirror](https://tiptap.dev/docs/editor/getting-started/overview) extensions: bold, italic, underline, bulleted and numbered lists, nested tasks, links, color, and highlighting. No Tiptap subscription or remote service is used. Only one active cell mounts the editor, keeping large agendas manageable.
+Descriptions, column fields and page sections accept formatted text. This page describes how that text is stored, and how tasks and materials are gathered from it.
 
-Legacy text fields remain compatible. A formatted value contains `meetloom:richtext:v1:` followed by the JSON document. `shared/richtext.ts` limits its size to 30,000 characters, depth to 24, and node count to 2,000. Validation accepts only known structure and attributes. Links allow http, https, and mailto without credentials; colors use simple HEX values. The [Tiptap static renderer](https://tiptap.dev/docs/editor/api/utilities/static-renderer) receives explicit React components: user-provided HTML is never executed. Legacy text or an invalid document is displayed literally.
+## Format
 
-`RichTextEditor` accepts `value`, `onChange`, `disabled`, `ariaLabel`, `placeholder`, `compact`, and an optional limit. `RichText` displays a read-only value. PublicAgenda and PrintableAgenda use the same rendering after projection of the allowed columns. Text-only consumers, including CSV, PowerPoint text, and AI context, use `richTextToPlain`; spreadsheet expressions remain neutralized after conversion. Word export also interprets the rich document structure. JSON saves preserve the complete format. See [exports.md](exports.md) for format-specific behavior and validation limits.
+The editor uses the free [Tiptap / ProseMirror](https://tiptap.dev/docs/editor/getting-started/overview) extensions: bold, italic, underline, bulleted and numbered lists, nested tasks, links, color and highlighting. It needs no Tiptap subscription or remote service. Only the active cell mounts an editor, which keeps large agendas responsive.
 
-`Column.kind` distinguishes text, tasks, and materials. The goals, instructions, background, tasks, and materials presets create internal columns hidden from the table by default; their values remain available in the details view. The tasks panel aggregates checklists from the day's fields, including groups and rooms, and offers all/to-do/completed filters. A checkbox uses its document path and exact source value: a concurrent text change rejects a stale check. The materials panel aggregates lines from `materials` columns, sorted by agenda order or alphabetically.
+A formatted value is `meetloom:richtext:v1:` followed by a JSON document. Plain text from older agendas remains valid. `shared/richtext.ts` accepts only known nodes and attributes, up to 30,000 characters, 24 levels and 2,000 nodes. Links allow `http`, `https` and `mailto`, without credentials; type the address and press Enter to apply it. Colors are simple HEX values.
 
-Adding from the panel atomically creates or reuses an internal column of the same type; an existing public column is never implicitly reused. Imports preserve the type but force imported columns to an internal audience. A checklist does not grant any additional read permission. Implemented mentions and notifications are documented in [team-comments.md](team-comments.md); remaining comparative checks and reporting coverage are tracked in [product-parity.md](product-parity.md).
+React components render each node through the [Tiptap static renderer](https://tiptap.dev/docs/editor/api/utilities/static-renderer), so HTML typed by a user is never executed. An invalid document is shown as plain text.
 
-Targeted tests cover HTML escaping, malicious URLs, JSON structure and limits, nested lists, stale checkbox changes, atomic private-column creation, recursive imports, and CSV exports. Browser QA separately checks selection and keyboard interactions.
+## Reuse
 
-PPTX: `pptxgenjs` declares an old `image-size` dependency. The override to `^2.0.4` avoids vulnerabilities in the transitive version; text export was checked with this override, and npm audit reported no vulnerabilities on September 23, 2026. PPTX can include locally generated form QR codes. Block attachments remain excluded, and form-response images are not embedded in these exports.
+- `RichTextEditor` edits a value: `value`, `onChange`, `disabled`, `ariaLabel`, `placeholder`, `compact` and an optional limit.
+- `RichText` displays a value. The visitor page and the printed agenda use it, after the server has removed the columns the reader may not see.
+- `richTextToPlain` gives plain text to CSV, PowerPoint and AI. CSV cells that look like formulas are neutralized after this conversion.
+- The Word export reads the document structure, and JSON files keep the complete format. See [exports](exports.md).
+
+## Tasks and materials
+
+`Column.kind` separates text, tasks and materials. The ready-made columns (goals, instructions, background, materials, tasks) are internal and hidden from the table when they are created; the block details still show them.
+
+The tasks panel gathers the checklists of the day, groups and rooms included, and filters them (all, to do, completed). Checking a box sends its position and the exact source text: if someone changed the text meanwhile, the stale check is refused instead of ticking another task. The materials panel gathers the lines of `materials` columns, in agenda or alphabetical order.
+
+Adding an item from a panel creates an internal column of that kind, or reuses one. An existing public column is never reused silently. Imports keep the kind and force the column to the team audience. A checklist never gives anyone an extra read permission. Mentions and their notifications are described in [discussions and notifications](team-comments.md).
+
+## Related
+
+Tests cover HTML escaping, unsafe links, structure and size limits, nested lists, stale checks, private column creation, imports and CSV: `tests/richtext.test.ts`, `tests/preparation.test.ts`.

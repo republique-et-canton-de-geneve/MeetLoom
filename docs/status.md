@@ -1,45 +1,57 @@
-# Implementation status
+# Status and known limits
 
-**November 4, 2026 — PR #72 review follow-up.** The Codex findings have been reviewed with regression evidence and replies. Calendar drops now reach the quick countdown through agenda, group, overview and navigation targets while preserving document imports and block reordering. Recurrence exceptions are compared in the series timezone, with cross-zone and DST coverage; unrelated all-day or invalid DST exceptions no longer block a valid countdown. Local contracts/types/build pass (466 tests: 465 passes, one PostgreSQL-only skip); current browser and hosted verification is linked from [manual-qa.md](manual-qa.md) and the [handoff](handoff.md). User acceptance, release and deployment remain separate gates.
+Reviewed on December 22, 2026, for version 1.7.2. Changes by version are in the [changelog](../CHANGELOG.md).
 
-**November 4, 2026 — acceptance follow-up.** Quick countdowns are also available on the welcome page without an account, including before installation setup. AI analysis still requires authentication. Investigation of the user's slow native Outlook drop identified approximately 24 seconds before delivery to the page; file reading and countdown display afterward take a fraction of a second locally. This native-browser preparation cannot be removed from MeetLoom. [Guidance and primary evidence](quick-meetings.md) explain the existing local-file alternative; [manual verification](manual-qa.md) records timings, privacy and guest regression coverage.
+MeetLoom is functional: planning, facilitation, sharing, forms, exports, workspaces and administration are all in place. This page says what is checked automatically, what to check in your own environment, and which limits to expect.
 
-**November 4, 2026 — quick meetings.** A local-only Outlook/ICS drop starts a disposable scheduled countdown and requests the existing floating window. Optional invitation analysis is explicit, reviewed and temporary. The implementation, privacy boundaries and remaining workstation checks are described in [quick-meetings.md](quick-meetings.md) and the [handoff](handoff.md). Local contracts/build/lint/deadcode/format and all 27 E2E journeys pass; manual browser checks include the supplied Outlook file and real PiP. Hosted CI, dependency auditing and image scanning passed after registry normalization; the final worker protocol check and current results are tracked on [PR #72](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/72). The records below are earlier checkpoints.
+## Checked on every change
 
-**Current state (October 26, 2026):** the source version is 1.1.0. The five open dependency PRs (#49, #51, #55, #57 and #60) were reviewed and integrated through the maintenance chain recorded in [handoff.md](handoff.md). The runtime update fixes the HIGH body-parser, undici and zod findings behind the scheduled CI security failure, plus the remaining moderate findings; a fresh full npm audit reports zero vulnerabilities, and main Security passed after the repair. Express 5.3 filename compatibility is fixed with regression tests, preserving dated encrypted exports/backups. Local SQLite/types/build/lint/deadcode/format checks and 25 Chromium journeys pass; refreshed hosted checks cover PostgreSQL, CodeQL and Trivy. The final setup-node PR carries the combined integration record; its checks remain the source for final aggregate validation. This maintenance does not establish new user acceptance of the existing UI follow-ups, or publish a release or deployment.
+- Types, lint, unused code and formatting.
+- API and domain tests, on SQLite and on PostgreSQL.
+- Browser journeys in Chromium against the production build: accounts, agenda, sharing, timer, administration, data transfer, quick meetings, organizational sign-in with a simulated provider.
+- Vulnerabilities of the dependencies, code analysis with CodeQL, and a scan of the container image, which must run without root and with a read-only file system.
+- Rendering of the OpenShift and Kubernetes manifests.
 
-The first implementation is available for user acceptance testing. The project includes the application, English repository documentation, Gstack tooling guidance, CI/security/release workflows, Docker, generic Kubernetes/OpenShift manifests, and a Render deployment blueprint. The interface supports French and English with an original MeetLoom visual identity. Work is stopping at the user's requested intermediate checkpoint; the [agent handoff](handoff.md) records how to continue without conversation history.
+What people checked by hand, with dates, is in the [manual test record](manual-qa.md).
 
-Implemented capabilities and comparative scenarios are tracked in [product-parity.md](product-parity.md). Actual browser evidence is recorded in [manual-qa.md](manual-qa.md). Implemented code, automated contract coverage, manual checks, and user acceptance are distinct: this is not a claim that every SessionLab scenario has been manually certified.
+## To check in your environment
 
-The three agreed exclusions remain the Parking lot, block/session library, and attachments in blocks.
+These depend on your services, browsers and workstations. Automated tests replace them with simulated ones.
 
-## Validation sequence
+| Subject                         | What to check                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| AI                              | The quality of the proposals with your model, and the answers' format. Tests use a local simulated server |
+| Organizational sign-in          | The first sign-in of someone who has no MeetLoom account yet, with your provider                          |
+| Email                           | Delivery through your relay, including to addresses outside your organization                             |
+| Word, PowerPoint and PDF export | The layout in the versions you use. Tests check the content of the files, not how Office displays them    |
+| Sound alerts                    | The sound on the computer used to facilitate. Browsers block sound until you click in the page            |
+| Always-on-top window            | Its behavior above a full-screen slideshow, which depends on the operating system                         |
+| Backups                         | A real restoration, in a separate environment                                                             |
 
-Local checks passed: 219 tests on SQLite and 219 on PostgreSQL, TypeScript checks, a production build, and a dependency audit reporting zero vulnerabilities. The canonical repository is now [republique-et-canton-de-geneve/MeetLoom](https://github.com/republique-et-canton-de-geneve/MeetLoom), with the implementation on its [codex/meetloom-v1 branch](https://github.com/republique-et-canton-de-geneve/MeetLoom/tree/codex/meetloom-v1).
+## Known limits
 
-On the previous personal repository, GitHub Actions could not start the jobs on September 23, 2026 because of an account billing issue. This was a repository/account environment result before any steps executed, not a failing application test. The organization repository has its own workflow runs and settings; that earlier billing result does not establish their status. Repository secrets, variables, and branch protections are not copied by a Git push.
+- **Refresh.** Open pages update every three seconds. Several people can edit the same agenda, but not the same field at the same time: MeetLoom then reports a conflict, and you can export your version before loading the other one.
+- **No block or session library.** Duplicate a session, or set a workspace's defaults, to reuse a structure.
+- **No attachments on blocks.** Imported documents are read, not kept. Images are accepted in form answers.
+- **Always-on-top window.** Only Chrome and Edge on a computer keep it above other applications. Elsewhere, it is an ordinary window.
+- **Accessibility.** The code follows automated accessibility rules, but no full audit was carried out.
+- **SQLite serves one instance only.** Several pods need PostgreSQL.
+- **Request limits are counted by each instance,** and people behind one public address share them. See [rate limits](operations.md#rate-limits-and-proxy-configuration), in particular if a large room answers a form all at once.
 
-The organization's [first pull-request CI run](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35876559322) passed all jobs: SQLite/PostgreSQL tests, TypeScript, build, formatting, dependency audit, and deployment manifests. The [Security run](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35876559885) also built the exact Dockerfile and passed the arbitrary-UID/read-only-root runtime check. Its CodeQL upload was rejected because the repository's Default setup conflicts with this custom workflow's advanced configuration. These two CodeQL configuration modes must be reconciled before claiming a successful Security run.
+## Size limits
 
-That initial container scan found four high-severity vulnerabilities in npm's bundled dependencies, outside the application's dependency tree. The runtime image now removes npm/npx after installing production dependencies because it starts directly with Node. The SARIF action also explicitly respects the configured HIGH/CRITICAL severity filter; those severities remain blocking.
-
-For commit `4d2b6b96a8ec0339849d806e9b49dde54db07e74`, the organization's [CI run](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35877168096) passed every job. The [container security job](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35877168133/job/107235972949) also passed: the exact Dockerfile built, the arbitrary-UID/read-only-root smoke test succeeded, and Trivy passed the unchanged blocking policy for fixable HIGH/CRITICAL vulnerabilities.
-
-The user approved the RetroGemini-style advanced CodeQL workflow. Default setup was disabled on MeetLoom, and [the rerun](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35877168133/job/107258431671) successfully uploaded its analysis. It reported 11 missing-rate-limit alerts and three unused imports. The shared limiter now uses `express-rate-limit`, which CodeQL recognizes, with IPv6 subnet aggregation; profile changes and account deletion also receive a shared per-account password-verification budget. The unused imports were removed. Current validation results belong to the [implementation PR's checks](https://github.com/republique-et-canton-de-geneve/MeetLoom/pull/1/checks); distinguish the CodeQL findings check from the analysis job's successful execution.
-
-The maintained nominal E2E suite and any dependency auto-merge policy come **after user acceptance**. The subsequent delivery sequence is a GitHub release, Docker Hub publication, then operator-led OpenShift development and production deployments. None of those deployment steps had been performed at that point; they were completed on September 24, 2026 (see the current state above).
-
-At the requested stopping point, code commit `10b4f1a28e0b0d27429f0c541675263d2f9ea1e8` passed all [CI checks](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35885304817) and [Security checks](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35885304655), including the separate CodeQL findings check. The application code is committed and pushed; the subsequent update only records this evidence and the continuation instructions.
-
-A subsequent Claude Code continuation verified that checkpoint locally and added three small corrections on branch `claude/epic-pascal-3gk99i`, proposed to `codex/meetloom-v1` through its own pull request: application closure now releases rate-limiter stores, the dashboard workspace selector aligns with the sidebar, and `<html lang>` follows a restored English preference. Locally, 228 tests passed on SQLite and on PostgreSQL, with type checks, build, formatting, and audit. Hosted checks run once these commits reach `codex/meetloom-v1`. See the [agent handoff](handoff.md).
-
-User acceptance round 5 (parallel actual time spread over rooms, self-service sign-up with an admin setting, admin view of optional services, always-on-top window for visitors, minimap jump to containers) is on `codex/meetloom-v1`. User acceptance round 4 (compact group and parallel headers, room tabs, overlap banner, countdown colour) is fixed with 275 passing tests. User acceptance round 3 (day start anchoring the first block, groups as plain containers, drop line, always-on-top window sizing) is fixed with 273 passing tests. User acceptance round 2 (timer revisit rule, actual and whole-minute durations, scheduled-start countdown, parallel rooms in the timer, inline editing of groups and blocks) is fixed on `codex/meetloom-v1` with 272 passing tests on SQLite and PostgreSQL. User acceptance has started. The first round of findings (timer resuming a revisited block instead of restarting it, the unexplained scheduled-start option, the time display layout, and dashboard sidebar clean-up) is fixed on `codex/meetloom-v1` with 251 passing tests on SQLite and PostgreSQL; see the [agent handoff](handoff.md).
-
-## Environment limits
-
-- The organization's LLM endpoint has not been provided. Its optional adapter and proposal/application flow were tested with a local mock, not the real model.
-- OIDC and SMTP are optional and have automated contract coverage; production identity and mail services still require operator configuration and verification.
-- The local Docker engine could not reach the registry during the exact image build. The organization's GitHub runner subsequently built and checked that image successfully; no local DNS settings were changed.
-- Chrome can be controlled, but native PowerPoint is unavailable to the browser tools. The floating window can be opened in Chrome; its behavior above a real slideshow still requires an environment check.
-- Microsoft Office rendering and audible playback were not physically verified. The manual test record states these limits explicitly.
+| Item                           | Limit                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| Session                        | 30 days, 1,000 blocks, 1,000,000 characters in all                           |
+| Block                          | 24 hours, 30,000 characters per field, 20 assigned people                    |
+| Groups and parallel activities | 5 levels, 12 rooms per parallel activity                                     |
+| Columns, categories, tags      | 20 columns, 30 custom categories, 20 tags per session                        |
+| Pages                          | 30 per session, 100 sections each                                            |
+| Forms                          | 30 per session, 100 questions each, 30 choices or rows per question          |
+| Responses to a published form  | 5,000, and 100 MiB of answers and images                                     |
+| Comments on a visitor link     | 2,000                                                                        |
+| Versions                       | 100 automatic and 100 named per session, and the last 1,000 activity entries |
+| Trash                          | 30 days for a session, 72 hours for an item deleted inside a session         |
+| Imported document              | 5 MB. A quick meeting invitation: 10 MB, read in the browser                 |
+| AI conversation                | 60 messages, 60,000 characters of context                                    |
+| Backup or export file          | 100 MB once decompressed, adjustable with `DATA_ARCHIVE_MAX_MB`              |
