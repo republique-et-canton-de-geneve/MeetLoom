@@ -1,19 +1,29 @@
-# GitHub Release → Docker Hub → OpenShift
+# Deployment guide
 
-Deployment is performed by the operator. GitHub workflows build and publish an image; they have no OpenShift credentials and do not modify the cluster.
+MeetLoom is one container image and a PostgreSQL database. The supplied script installs both on OpenShift. The same manifests can be adapted to Kubernetes, and Docker Compose runs the application on one server.
 
-**First-release delivery order:** complete functional coverage and manual QA, obtain user acceptance, add the nominal E2E suite, and only then trigger the release and installations. The commands below document that later step; their presence in this repository does not trigger publication or installation.
+You run every installation and update yourself. The GitHub workflows build and publish images; they have no access to your cluster.
 
-These files are generic and can be used on your own cluster. The names below are examples with no connection to a particular organization.
+| You want to…                                | Read                                                                                                                  |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Install a published version on OpenShift    | [Install for the first time](#3-install-for-the-first-time)                                                           |
+| Update or go back                           | [Update](#4-update-after-a-new-release), [roll back](#5-roll-back)                                                    |
+| Connect AI, organizational sign-in or email | [Secrets and configuration](#secrets-and-configuration)                                                               |
+| Use Kubernetes or Docker                    | [Customization and local trials](#customization-and-local-trials)                                                     |
+| Publish your own images from a fork         | [Configure GitHub and Docker Hub](#1-configure-github-and-docker-hub-once), [publish a version](#2-publish-a-version) |
+
+In the commands below, replace `X.Y.Z` with a version and `your-account/meetloom` with an image repository. Every [release](https://github.com/republique-et-canton-de-geneve/MeetLoom/releases) names its image and digest in the attached `meetloom-image.json`. If your cluster cannot use that image, publish your own.
 
 | Environment | Default namespace | Manifests                  |
 | ----------- | ----------------- | -------------------------- |
 | Development | `meetloom-dev`    | `k8s/overlays/development` |
 | Production  | `meetloom-prod`   | `k8s/overlays/production`  |
 
-Objects are named `meetloom` or `meetloom-*`. Each namespace keeps its own secrets, configuration, and PostgreSQL volume, even when both run the same image. Manifests impose no namespace: use `-Project` in PowerShell or the `MEETLOOM_NAMESPACE` environment variable to choose yours.
+The namespaces are examples. Objects are named `meetloom` or `meetloom-*`. Each namespace keeps its own secrets, configuration, and PostgreSQL volume, even when both run the same image. Manifests impose no namespace: use `-Project` in PowerShell or the `MEETLOOM_NAMESPACE` environment variable to choose yours.
 
 ## 1. Configure GitHub and Docker Hub once
+
+Skip this section and the next one if you install an image that is already published.
 
 Create or choose the Docker Hub repository that will receive images. The workflow requires an explicit name; it assumes neither an existing repository nor a particular account's permissions.
 
@@ -25,7 +35,7 @@ In **GitHub → Settings → Secrets and variables → Actions**:
 | Secret   | `DOCKERHUB_USERNAME`   | Account authorized to publish to that repository               |
 | Secret   | `DOCKERHUB_TOKEN`      | Docker Hub token with permission to publish to that repository |
 
-For compatibility with RetroGemini, `DOCKERHUB_REPOSITORY` may also be a Secret when the variable is absent. Do not use the Docker Hub account password or store the token in Git. GitHub needs no OpenShift token, kubeconfig, or secret.
+`DOCKERHUB_REPOSITORY` may also be a Secret when the variable is absent. Do not use the Docker Hub account password or store the token in Git. GitHub needs no OpenShift token, kubeconfig, or secret.
 
 If the Docker Hub repository is private, prepare a pull secret in each namespace and associate it with the `default` ServiceAccount using your cluster's procedure. PostgreSQL uses the public `quay.io/sclorg/postgresql-16-c9s` image, designed for OpenShift. An overlay can substitute `registry.redhat.io/rhel9/postgresql-16` with the required Red Hat permissions, or an internal mirror. See [SCLorg PostgreSQL images](https://github.com/sclorg/postgresql-container).
 
@@ -39,15 +49,15 @@ The version source is `package.json`. For the next version, update `package.json
 
 Choose one trigger:
 
-- **GitHub → Releases → Draft a new release**: publish tag `v0.1.0` on the intended commit, whose `package.json` contains `0.1.0`.
+- **GitHub → Releases → Draft a new release**: publish tag `vX.Y.Z` on the intended commit, whose `package.json` contains `X.Y.Z`.
 - **GitHub → Actions → Release GitHub and Docker Hub → Run workflow**, branch `main`: the version from `package.json` is published and the GitHub Release is created after successful checks.
 
-To try a version in OpenShift before merging it, publish a **release candidate**: in **Releases → Draft a new release**, create tag `v0.1.0-rc.1` (the `package.json` version plus `-rc.N`) targeting the pull request branch, check **Set as a pre-release**, and publish. The same checks run on that commit and the image is published as `your-account/meetloom:0.1.0-rc.1`. Increment `N` for each new candidate; the final `v0.1.0` is released from `main` after the merge.
+To try a version in OpenShift before merging it, publish a **release candidate**: in **Releases → Draft a new release**, create tag `vX.Y.Z-rc.1` (the `package.json` version plus `-rc.N`) targeting the pull request branch, check **Set as a pre-release**, and publish. The same checks run on that commit and the image is published as `your-account/meetloom:X.Y.Z-rc.1`. Increment `N` for each new candidate; the final `vX.Y.Z` is released from `main` after the merge.
 
 The workflow verifies the tag, tests that exact commit on SQLite and PostgreSQL, checks dependencies, and builds and scans the image. It then publishes:
 
 ```text
-docker.io/your-account/meetloom:0.1.0
+docker.io/your-account/meetloom:X.Y.Z
 docker.io/your-account/meetloom:sha-FULL_COMMIT
 ```
 
@@ -64,19 +74,19 @@ oc whoami
 oc whoami --show-server
 ```
 
-From the repository or the extracted release archive, install only the desired environment:
+From the repository or the extracted release archive (`meetloom-X.Y.Z-openshift.tar.gz`), install only the desired environment:
 
 ```powershell
-pwsh ./scripts/deploy-openshift.ps1 -Environment development -Project meetloom-dev -Image docker.io/your-account/meetloom:0.1.0
+pwsh ./scripts/deploy-openshift.ps1 -Environment development -Project meetloom-dev -Image docker.io/your-account/meetloom:X.Y.Z
 # When you are ready to install production:
-pwsh ./scripts/deploy-openshift.ps1 -Environment production -Project meetloom-prod -Image docker.io/your-account/meetloom:0.1.0
+pwsh ./scripts/deploy-openshift.ps1 -Environment production -Project meetloom-prod -Image docker.io/your-account/meetloom:X.Y.Z
 ```
 
 Or with Bash:
 
 ```bash
-bash scripts/deploy-openshift.sh development docker.io/your-account/meetloom:0.1.0
-MEETLOOM_NAMESPACE=my-project bash scripts/deploy-openshift.sh production docker.io/your-account/meetloom:0.1.0
+bash scripts/deploy-openshift.sh development docker.io/your-account/meetloom:X.Y.Z
+MEETLOOM_NAMESPACE=my-project bash scripts/deploy-openshift.sh production docker.io/your-account/meetloom:X.Y.Z
 ```
 
 ### From Windows
@@ -85,11 +95,11 @@ Install [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/
 
 ### Behind a registry mirror (Nexus, Artifactory, Harbor…)
 
-Some clusters cannot pull from Docker Hub or `quay.io` directly and go through an internal registry proxy instead. The release is still published to Docker Hub; only the image name given to the installer changes. Prefix it with your mirror's address, using the path your mirror administrators document:
+Some clusters cannot pull from Docker Hub or `quay.io` directly and go through an internal registry proxy instead. Only the image name given to the installer changes. Prefix it with your mirror's address, using the path your mirror administrators document:
 
 ```powershell
 pwsh ./scripts/deploy-openshift.ps1 -Environment development -Project meetloom-dev `
-  -Image <mirror-host>/your-account/meetloom:0.1.0 `
+  -Image <mirror-host>/your-account/meetloom:X.Y.Z `
   -DatabaseImage <mirror-host>/sclorg/postgresql-16-c9s:latest
 ```
 
@@ -108,9 +118,11 @@ $encoded = oc -n meetloom-dev get secret meetloom-auth -o 'jsonpath={.data.BOOTS
 [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
 ```
 
-For production, replace the namespace with `meetloom-prod`. Keep this token in your secrets manager; it does not reset an existing account. The application asks for the first account's name, email address, and password, without a preinstalled demo account.
+For production, replace the namespace with `meetloom-prod`. Keep this token in your secrets manager; it does not reset an existing account. No account is preinstalled.
 
-Without the CLI, the OpenShift console shows it under **Workloads → Secrets → `meetloom-auth` → Reveal values**. Open the URL printed by the installer, enter the token in **Installation key** with your name, email address and password: that first account is the administrator. The key is never asked again; other people use normal sign-up.
+Without the CLI, the OpenShift console shows it under **Workloads → Secrets → `meetloom-auth` → Reveal values**. Open the URL printed by the installer, enter the token in **Installation key** with your name, email address and password: that first account is the administrator. The key is never asked again.
+
+From then on, **anyone who can reach the sign-in page can create an account**. Before announcing the address, open **Account & team → Installation settings** and limit sign-up to your email domains, or turn it off and invite people instead.
 
 ### If the installation waits or fails
 
@@ -133,25 +145,25 @@ oc -n meetloom-dev get events --sort-by=.lastTimestamp
 
 ### Try a branch before merging
 
-**The simple way: Actions → Publish test image → Run workflow.** Choose the branch, optionally type a tag (for example `0.1.0-rc.4`; left empty, the tag is `<package.json version>-dev.<run number>`), and run. The workflow checks that CI passed on that exact commit (open a pull request for the branch and wait for green first), builds the image, verifies it with an arbitrary UID and a read-only root, scans it with Trivy and pushes it to Docker Hub. Its summary shows the command to switch development to it:
+**The simple way: Actions → Publish test image → Run workflow.** Choose the branch, optionally type a tag (for example `X.Y.Z-rc.4`; left empty, the tag is `<package.json version>-dev.<run number>`), and run. The workflow checks that CI passed on that exact commit (open a pull request for the branch and wait for green first), builds the image, verifies it with an arbitrary UID and a read-only root, scans it with Trivy and pushes it to Docker Hub. Its summary shows the command to switch development to it:
 
 ```powershell
-oc -n meetloom-dev set image deployment/meetloom app=<mirror-host>/your-account/meetloom:0.1.0-rc.4
+oc -n meetloom-dev set image deployment/meetloom app=<mirror-host>/your-account/meetloom:X.Y.Z-rc.4
 oc -n meetloom-dev rollout status deployment/meetloom
 ```
 
-Test tags always end in `-rc.N` or `-dev.N`, never take the name of a real version or `latest`, and an existing tag is never overwritten: after a fix, run it again with the next number. No GitHub release is created. GitHub shows this button only once the workflow exists on `main`; before that, publish a pre-release instead: **Releases → Draft a new release**, tag `v0.1.0-rc.4` created on the branch, **Set as a pre-release** checked (see [Publish a version](#2-publish-a-version)).
+Test tags always end in `-rc.N` or `-dev.N`, never take the name of a real version or `latest`, and an existing tag is never overwritten: after a fix, run it again with the next number. No GitHub release is created.
 
-A test image works like any version: rerun the installer with it if the branch changes the manifests, otherwise `oc set image` is enough. Once validated, merge the pull request and publish the final `v0.1.0` from `main`.
+A test image works like any version: rerun the installer with it if the branch changes the manifests, otherwise `oc set image` is enough. Once validated, merge the pull request and publish the final `vX.Y.Z` from `main`.
 
 ## 4. Update after a new release
 
-**Before updating, check who is using the application.** Signed in as an administrator, open **Mon compte & équipe → Activité en cours**. It shows the installed version and the sessions an update could disturb: timers running or paused, people in the editor, visitor links followed in the last three minutes. An update replaces pods one at a time, so nobody loses work, but a timer or a visitor page can freeze for a few seconds: prefer a moment when the list is empty. After the update, the same panel (and the bottom of **Mon compte & équipe**, for every account) shows the new version.
+**Before updating, check who is using the application.** Signed in as an administrator, open **Account & team → Current activity** (in French, **Mon compte & équipe → Activité en cours**). It shows the installed version and the sessions an update could disturb: timers running or paused, people in the editor, visitor links followed in the last three minutes. An update replaces pods one at a time, so nobody loses work, but a timer or a visitor page can freeze for a few seconds: prefer a moment when the list is empty. After the update, the same page shows the new version, as does the bottom of every account's **Account & team** page.
 
 **The simplest and always safe way: rerun the installer with the new image.** It is the same command as the first installation, only the image tag changes:
 
 ```powershell
-pwsh ./scripts/deploy-openshift.ps1 -Environment development -Project meetloom-dev -Image docker.io/your-account/meetloom:0.1.1
+pwsh ./scripts/deploy-openshift.ps1 -Environment development -Project meetloom-dev -Image docker.io/your-account/meetloom:X.Y.Z
 ```
 
 Run it from the files of that version (`git pull` on its tag, or the `meetloom-<version>-openshift.tar.gz` archive attached to its release), so that manifest changes of the release are applied too. Rerunning the installer **never touches your data or settings**:
@@ -167,16 +179,14 @@ The installer refuses to continue if the volume exists but its database secret i
 
 **Rolling application updates.** The application runs **two pods**: OpenShift starts a pod of the new version, waits until `/api/ready` answers, then stops an old one, and repeats. The 5-second `preStop` lets the router withdraw a terminating endpoint before the server stops accepting new connections. Already admitted requests can finish within a bounded 660-second drain: the existing 300-second HTTP receive window, the maximum 300-second AI call, and 60 seconds for response persistence and runtime cleanup. This is a maximum, not a fixed wait: an idle application closes immediately. The watchdog closes remaining connections and exits with failure if that budget is exceeded.
 
-Kubernetes grants 690 seconds including `preStop`; Compose uses the same stop grace. The application progress deadline and both installers allow 1,800 seconds for the two-pod rolling update. Apply the version's manifests with its installer when these lifecycle settings change. The new drain and grace do not change the shutdown behavior or immutable template of an already running old pod: validate the first transition with that previous version and its in-flight work before promising uninterrupted operation. Router propagation, long-running integrations and mixed-version browser assets also need operator verification.
+Kubernetes grants 690 seconds including `preStop`; Compose uses the same stop grace. The application progress deadline and both installers allow 1,800 seconds for the two-pod rolling update. Apply a version's manifests with its installer when these settings change. Pods older than version 1.3.0 keep their previous behavior during the update that replaces them: they cut requests after ten seconds. Router propagation and long-running integrations depend on your platform, so verify them there.
 
 PostgreSQL stays a **single pod** (with `Recreate`, as a database with one volume must): an application update does not restart it. Only a release that changes the PostgreSQL manifest restarts the database, with a short interruption; its release notes say so.
 
-**Image only (quicker).** When a release does not change the manifests, you can also change the image alone, in the console (**Deployment `meetloom` → Actions → Edit** the `app` container image) or with:
-
-Use this only when the installed lifecycle settings already match the version's drain budget. Changing the image alone does not install a longer Kubernetes grace period.
+**Image only (quicker).** When a release does not change the manifests, you can change the image alone, in the console (**Deployment `meetloom` → Actions → Edit** the `app` container image) or with the commands below. This installs no other change, such as a longer grace period.
 
 ```bash
-oc -n meetloom-dev set image deployment/meetloom app=docker.io/your-account/meetloom:0.1.1
+oc -n meetloom-dev set image deployment/meetloom app=docker.io/your-account/meetloom:X.Y.Z
 oc -n meetloom-dev rollout status deployment/meetloom
 ```
 
@@ -199,6 +209,13 @@ Keep the previous image reference and a backup before updating. If the new versi
 | Optional ConfigMap `meetloom-services` | Non-secret OIDC and SMTP settings; example in `k8s/optional/services-config.example.yaml`                           |
 | Optional Secret `meetloom-services`    | `OIDC_CLIENT_SECRET`, `SMTP_USER`, and `SMTP_PASSWORD` according to enabled services                                |
 
+The application reads both ConfigMaps in full, so any variable of the [README](../README.md#configuration) can be set there. For example, to keep server messages for 30 days:
+
+```bash
+oc -n meetloom-dev set data configmap/meetloom-settings LOG_RETENTION_DAYS=30
+oc -n meetloom-dev rollout restart deployment/meetloom
+```
+
 Environment-specific resources are not rewritten by `oc apply -k`. An initialized PostgreSQL password cannot be changed by editing the Secret alone: update the database and `DATABASE_URL` together. Changing a Secret/ConfigMap injected into the application requires restarting its Deployment.
 
 ### Connect an LLM
@@ -216,7 +233,7 @@ oc -n meetloom-dev rollout status deployment/meetloom
 
 Run the `meetloom-ai` line only if the server needs a key. It creates the Secret, or updates it when it already exists (the installer creates it when `LLM_API_KEY` was set at the first installation); a plain `oc create` would stop with `already exists`. Rerun it to change the key, then restart. To import scanned documents (OCR), also set `LLM_VISION_MODEL` to a vision model of the same server; the text model is enough to build agendas. The restart replaces pods one at a time, so it causes no interruption, and a pod that fails to start never replaces a running one (`oc -n meetloom-dev logs deployment/meetloom` shows why).
 
-To check: **Mon compte & équipe → Paramètres de l'installation** shows the AI as configured with its model names, and **Assistant IA** appears in the editor. If a network policy restricts egress, allow the LLM host.
+To check: **Account & team → Installation settings** shows the AI as configured with its model names, and **AI assistant** appears in the editor. If a network policy restricts egress, allow the LLM host.
 
 If an AI request fails, the application logs why, without the text of the request or the answer:
 
@@ -250,7 +267,7 @@ oc -n meetloom-dev rollout restart deployment/meetloom
 
 On OpenShift, a ConfigMap labelled `config.openshift.io/inject-trusted-cabundle=true` receives the cluster's trusted bundle under the key `ca-bundle.crt` instead: create it empty with that label, mount it the same way, and point `NODE_EXTRA_CA_CERTS` to `/etc/meetloom-ca/ca-bundle.crt`. Rerunning the installer keeps a volume added this way; check it after an update with `oc -n meetloom-dev set volume deployment/meetloom`.
 
-**Without the authority, for the LLM only:** `LLM_ALLOW_SELF_SIGNED=true` accepts the LLM's certificate without checking it. It applies to LLM calls only, never to OIDC or SMTP, and **Paramètres de l'installation** shows it. The connection stays encrypted, but anyone able to intercept traffic between the pod and the LLM could impersonate it and read the prompts and the API key: keep it to an internal network, and prefer installing the authority when you can.
+**Without the authority, for the LLM only:** `LLM_ALLOW_SELF_SIGNED=true` accepts the LLM's certificate without checking it. It applies to LLM calls only, never to OIDC or SMTP, and **Installation settings** shows it. The connection stays encrypted, but anyone able to intercept traffic between the pod and the LLM could impersonate it and read the prompts and the API key: keep it to an internal network, and prefer installing the authority when you can.
 
 ```powershell
 oc -n meetloom-dev set data configmap/meetloom-settings LLM_ALLOW_SELF_SIGNED=true
@@ -277,9 +294,9 @@ For a quick local trial, copy `.env.example` to `.env`, set two distinct random 
 docker compose up --build -d
 ```
 
-Open `http://localhost:3000`. PostgreSQL is not exposed on the host, and the application binds only to `127.0.0.1`. `docker compose down` preserves data; do not add `--volumes` for an update. The local profile uses HTTP; OpenShift manifests use HTTPS. For a trial without Docker, see the [README](../README.md).
+Open `http://localhost:3000`. PostgreSQL is not exposed on the host, and the application binds only to `127.0.0.1`. `docker compose down` preserves data; do not add `--volumes` for an update. The local profile uses HTTP; OpenShift manifests use HTTPS. For a trial without Docker, see the [README](../README.md#on-your-computer).
 
-Manifests and scripts have been checked locally. Admission, pull secrets, storage, Routes, and your LLM endpoint still need operator verification in the target environments. Access to those environments is not required to prepare these files.
+To keep this installation on one server for a team, put an HTTPS proxy in front of it. In `.env`, set `APP_ORIGIN` to the public address and `COOKIE_SECURE=true`. In `compose.yaml`, set `TRUST_PROXY` to the number of proxies: with the supplied `0`, everyone shares the proxy's address and its [rate limits](operations.md#rate-limits-and-proxy-configuration). Compose passes only the variables it lists, so add any other one there too.
 
 For a hosted demonstration launched from a button, see [Render](render.md). The free plan uses ephemeral storage; prefer your own infrastructure for retaining private agendas.
 
@@ -288,8 +305,6 @@ For a hosted demonstration launched from a button, see [Render](render.md). The 
 Keep `APP_ORIGIN` as the original root origin. Set optional `APP_PUBLIC_URL` to a second full URL such as `https://tools.example.org/meetloom` in the existing `meetloom-settings` ConfigMap. The second URL must use a distinct external host. Its reverse proxy must preserve the external `Host`, terminate HTTPS, and strip `/meetloom` before forwarding every application, asset, API and MCP request. Forwarded URL/prefix headers never select a public URL. The same Deployment and database serve both addresses.
 
 Both installers copy `APP_PUBLIC_URL` from the operator environment when creating the initial settings ConfigMap. Existing ConfigMaps are retained during upgrades. For an existing installation, set only this key with `oc -n meetloom-dev set data configmap/meetloom-settings APP_PUBLIC_URL=https://tools.example.org/meetloom`, then use the normal rolling update. Keep the concrete setting and the customized [optional Route example](../k8s/optional/proxy-route.example.yaml) in your environment's configuration repository. The default overlays continue to manage the native Route, and leave this additional Route in place.
-
-Future release images use the normal repository Dockerfile and include this URL handling in their build. No custom runtime overlay is needed to retain the feature.
 
 The server selects HTML asset URLs, browser routing, CSRF origin and cookie paths from that explicit configuration. Native root cookies retain their names and scope. Browser sign-ins and preferences are per host. Invitations, recovery and report emails use the configured entry point of the request that triggered them; native requests keep `APP_ORIGIN`, and requests on the alternate Host keep the `APP_PUBLIC_URL` prefix. Queued report emails retain that trusted URL through retries. Scheduled reminders and digests use `APP_ORIGIN`, so configuring the second URL before its proxy is active does not redirect native users' emails to it. Forwarded headers and browser-supplied URLs never choose an email destination. For OIDC, register both `${APP_ORIGIN}/api/auth/oidc/callback` and `${APP_PUBLIC_URL}/api/auth/oidc/callback` with the provider before enabling the second URL.
 

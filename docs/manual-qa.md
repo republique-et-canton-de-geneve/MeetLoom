@@ -1,5 +1,17 @@
 # Manual acceptance testing
 
+Dated records of what was checked by hand, in a browser or with real files, most recent first; the first checks of September 2026 are grouped by subject further down. Interface labels are quoted in the language used for the test. A record describes the version of that day: for the current state and what is left to check, see [status and known limits](status.md).
+
+## Durations, links and form answers — December 22, 2026
+
+In headless Chromium, on the production build with SQLite and fictional data, before and after the fixes:
+
+- **Durations of 90 to 1,440 minutes.** Before, the field was 16 px wide in the agenda and 4 px when durations had their own column. Now every digit shows in both layouts, on a phone-sized window, in the overview, the details panel, the overview of parallel rooms and the side-by-side view. On hover, − and + stay inside the cell and leave the drag handle free.
+- **Link form.** Before, clicking **Apply**, or reaching it with Tab and pressing Enter, closed the editor without the link. Now the link is saved in both cases, as with Enter in the address field. A text color was applied and saved, Shift+Tab reached the toolbar with the editor still open, and clicking elsewhere still closed it.
+- **Form answers.** The API test sends 300 answers from one address. Before, 270 were refused with HTTP 429. This was not tried with a real room.
+
+Safari and Firefox were not available for these checks.
+
 ## Live order for linked agenda imports — December 15, 2026
 
 On a local Chromium setup with both applications and synthetic data, an organizer sorted eight demonstrations while the introduction was running. An already-open MeetLoom editor and an anonymous visitor page received the new order. The agenda and link IDs, block IDs, timings and running introduction stayed intact. Moving a demonstration manually also synchronized. Replaying the revised import kept the same agenda and link. When a second tab reordered demonstrations while creation was delayed, the new agenda caught up to the latest order after creation.
@@ -170,7 +182,7 @@ Executed on September 23, 2026 against a production build (`npm run build`, `nod
 
 ## Acceptance round 1 fixes (Claude Code, headless Chromium)
 
-Executed on September 24, 2026 against a production build with a new SQLite database in a scratch directory and fictional data, after the user's first acceptance findings. The SessionLab reference video supplied by the user was reviewed frame by frame: after “Next” at about 15 s, then about 13 s on block 2, returning to block 1 resumed it at −0:46 and block 2 showed as not started.
+Executed on September 24, 2026 against a production build with a new SQLite database in a scratch directory and fictional data, after the user's first acceptance findings. The reference video supplied by the user was reviewed frame by frame: after “Next” at about 15 s, then about 13 s on block 2, returning to block 1 resumed it at −0:46 and block 2 showed as not started.
 
 - Created “Test séance” with two one-minute blocks (“bloc 1”, “bloc 2”) and started it with “Commencer maintenant”. After about 6 s the timer showed 00:55. “Bloc suivant” showed bloc 2 with 00:59. Changing bloc 1's duration to 2 in the agenda, then “Bloc précédent”, showed bloc 1 with **01:53 remaining** (2 min minus the time already spent) instead of 02:00. No page errors were reported.
 - The time display row reads on one line at 1600 px: “Affichage des horaires”, the timezone select and the “12 h” checkbox. At 390 px it wraps without horizontal page scrolling.
@@ -252,7 +264,7 @@ The user sent screenshots and a screen recording. Each change was checked by Cla
 - **Folder list.** At 1920×910 the folder list grew from about 156 px to 271–351 px, with the avatar beside the name in the footer. At 900×480 the whole sidebar still scrolls.
 - **"Gérer l’espace".** "Membres et invités" shows names and e-mails in full at 700 and 1280 px; at 390 px the role selector and the trash share one line under the name.
 - **MCP panel and checkboxes.** In "Connecteurs IA (MCP)" each checkbox sits on its text's line, with the open session first, "N séances sélectionnées sur M", the permission explanations and the read-only warning. The same alignment was checked in the closing dialog, document import, the export block filter and PowerPoint notes option, and "Word en paysage".
-- **Still to check by the user (real browser, Windows):** native drag-and-drop with a mouse; keyboard and screen-reader passes on the minimap and section headers; the folder list and the footer name "Jean-Pierre Froud" in Segoe UI at 100 % and 125 %; a team workspace's administrator and editor seeing the reminder on a colleague's session; the MCP panel inside the assistant on an installation with an LLM; Firefox for the nested minimap layout. In this headless environment two-digit durations in idle duration fields render clipped ("2( min"); that is unchanged by PR #37 and was not seen in the user's screenshots.
+- **Still to check by the user (real browser, Windows):** native drag-and-drop with a mouse; keyboard and screen-reader passes on the minimap and section headers; the folder list and the footer name in Segoe UI at 100 % and 125 %; a team workspace's administrator and editor seeing the reminder on a colleague's session; the MCP panel inside the assistant on an installation with an LLM; Firefox for the nested minimap layout. In this headless environment two-digit durations in idle duration fields render clipped ("2( min"); that is unchanged by PR #37 and was not seen in the user's screenshots.
 
 ## Feedback of October 9, 2026: text fields, run following, always-on-top window (gstack `/investigate`, headless Chromium)
 
@@ -278,7 +290,7 @@ The user sent four screenshots and two screen recordings (not readable by the ag
 
 - `npm run check`: 219 tests passed on SQLite, both TypeScript projects passed, and the production build succeeded.
 - The same 219 tests passed on PostgreSQL. The dependency audit reported zero vulnerabilities.
-- Private projections, roles, concurrent writes, imports, exports, optional services, and lifecycle rules have unit/API coverage. This evidence does not mean every comparative checklist scenario in `product-parity.md` was run manually in both products.
+- Private projections, roles, concurrent writes, imports, exports, optional services, and lifecycle rules have unit/API coverage. This evidence does not mean that every scenario was run by hand.
 - Linux runtime checks passed with an arbitrary unprivileged UID and a read-only root filesystem. A local build of the exact Dockerfile was blocked by the Docker engine's registry networking; GitHub's image build is tracked separately.
 - On the original personal repository, GitHub CI and Security jobs did not start: the account was locked due to a billing issue, as shown in the run annotations. No hosted build, CodeQL, or Trivy success is claimed for those runs. The subsequent move to the organization repository has separate workflow results.
 - On the organization repository, [CI run 35876559322](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35876559322) passed every job, including both database suites and deployment manifests. [Security run 35876559885](https://github.com/republique-et-canton-de-geneve/MeetLoom/actions/runs/35876559885) successfully built the exact image and verified arbitrary-UID/read-only-root operation. CodeQL analyzed the source but GitHub rejected the upload because Default setup was already enabled alongside the custom advanced workflow; this is not recorded as a successful CodeQL run.

@@ -142,7 +142,7 @@ export interface AppConfig {
   mailTransport?: MailTransport;
   /** Caps on data stored through public links; defaults in quotas.ts. */
   quotas?: Partial<PublicQuotas>;
-  /** Requests per minute across the API; defaults in quotas.ts. */
+  /** Requests accepted across the API; defaults in quotas.ts. */
   requestBudget?: Partial<RequestBudget>;
   /** Where administrators forward user reports; "" hides the link. */
   feedbackIssuesUrl?: string;
@@ -171,9 +171,9 @@ const email = z
   .transform((value) => value.toLowerCase().trim());
 const password = z.string().min(12).max(256);
 const name = z.string().trim().min(1).max(120);
-/** Self-service sign-up, open by default like SessionLab: anyone creates an
- * account with their email and manages their own sessions. Administrators can
- * restrict it to email domains or close it (invitations only). */
+/** Self-service sign-up, open by default: anyone creates an account with
+ * their email and manages their own sessions. Administrators can restrict it
+ * to email domains or close it (invitations only). */
 const signupSchema = z.object({
   enabled: z.boolean(),
   domains: z
@@ -1636,6 +1636,7 @@ async function assembleWith(db: Database, config: AppConfig) {
     authenticated,
     rateLimits: config.rateLimits,
     quotas: publicQuotas(config.quotas),
+    answerBudget: budget.formAnswers,
   });
   await installAiApi(app, {
     db,

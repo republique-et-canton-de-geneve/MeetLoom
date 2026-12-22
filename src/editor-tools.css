@@ -7,8 +7,16 @@
   font-size: 12px;
   white-space: nowrap;
 }
+/* The agenda's cells are a little narrower than "− 1440 min +": the steppers
+ * use their padding, on both sides, and the digits never shrink. */
+.block-time .duration-field,
+.block-duration-column .duration-field {
+  justify-content: center;
+}
 .duration-field input {
-  width: 34px;
+  flex: none;
+  /* As wide as its digits, up to 1440, so that "min" stays next to them. */
+  width: calc(var(--digits) * 8px + 4px);
   padding: 5px 1px;
   border: 1px solid transparent;
   background: transparent;
@@ -1777,7 +1785,7 @@
   background: transparent;
   padding: 0;
 }
-/* Overlaps are stated plainly, like the SessionLab banner. */
+/* Overlaps are stated plainly, in a banner. */
 .schedule-overlap {
   display: flex;
   align-items: center;

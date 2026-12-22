@@ -18,13 +18,13 @@ Fallback windows for quick meetings are independent of a saved session's timer: 
 
 Invitation analysis requires sign-in and a configured internal AI. Anonymous countdowns do not grant access to the AI endpoint or stored agendas. **Analyze invitation agenda** sends only the title and plain-text body to the existing server-side agenda generator. Nothing is sent to AI merely by dropping an invitation. The browser first shows the proposed blocks; **Apply agenda** replaces the temporary outline while keeping the original scheduled start and catching up to the current block. Dismissal leaves the countdown unchanged. The outline remains temporary.
 
+Analysis accepts meetings of 5 to 1,440 whole minutes and at most 8,000 characters, invitation and analysis instructions included. The countdown itself can keep fractions of a minute.
+
 ## When dragging from native Outlook takes time
 
 On Windows, Chromium converts Outlook's virtual drag files into temporary files before delivering the web page's `drop` event. Browser/enterprise checks can also run at this stage. MeetLoom cannot read the invitation or open its progress window before this delivery. Changing the parser or replacing `DataTransfer.files` with the File System Access API does not bypass that stage. See [Chromium's documented drop sequence](https://chromium.googlesource.com/chromium/src/+/master/content/browser/web_contents/web_contents_view_aura.cc).
 
-If this transfer is slow on your workstation, use an already exported `.msg`/`.ics`: drop that file or select it through **Quick meeting**. A local file avoids the Outlook-to-Chrome export step. The anonymous mode uses the same local reader; signing in does not speed up or slow down this native transfer. Measurements and their limits are recorded in [manual-qa.md](manual-qa.md).
-
-Analysis supports whole durations of 5–1,440 minutes and a prompt of at most 8,000 characters, including the invitation and analysis instructions. The countdown itself can retain fractional minutes. No public AI fallback is configured.
+If this transfer is slow on your workstation, use an already exported `.msg`/`.ics`: drop that file or select it through **Quick meeting**. A local file avoids the Outlook-to-Chrome export step. The anonymous mode uses the same local reader; signing in does not speed up or slow down this native transfer. Measurements and their limits are recorded in the [manual tests](manual-qa.md#anonymous-quick-meetings-and-native-drop-delay--november-4-2026).
 
 ## Privacy and processing
 

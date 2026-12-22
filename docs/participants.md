@@ -1,13 +1,31 @@
-# Assigning multiple facilitators and preparing invitations
+# Assign facilitators and invite people
 
-The Facilitator field accepts multiple session collaborators, including invitees who have not created an account yet. Avatars and names come from the available participants; free text remains available for a team or a person without an account. Each block supports up to 20 assignments. The same person cannot be selected twice.
+## Assign blocks
 
-In **Share**, the owner adds an existing account or creates a session invitation. Creating a new account also requires the global administrator role or the administrator role for the relevant workspace. Owning a personal session does not grant that global permission. The offered roles apply only to the session: editor, timer facilitator, and viewer/commenter.
+The **Facilitator** field of a block accepts up to 20 people among the session's collaborators, including people who were invited and have not created their account yet. Free text stays available for a team, or for someone without an account.
 
-Invitations are valid for 72 hours. The link is shown only when created and is shared manually through a private channel of your choice. No invitation email is sent automatically. The invitee immediately appears in the facilitator picker; their opaque identifier stays the same after they accept the link and create an account. SSO acceptance under the `invited` policy uses the same mechanism. If another invitation has already created the account, the user signs in and accepts the remaining session invitations with that account.
+An assignment never gives access. Removing someone from the session ends their access even if their name stays on a block.
 
-Reissuing an invitation preserves its assignments while invalidating the previous link. Revocation or expiry removes the invitation from the available options. Existing assignments remain in the agenda's history; they never grant access. Removing a collaborator revokes their access even if their name remains on an old block.
+## Invite someone to a session
 
-Assignment identifiers, email addresses, and avatars are never exposed through the public link. Only the summary text in `facilitator` may appear there, if that column is public. Saving normalizes this text from the assigned people's names. Imports, copies between sessions, and duplication preserve names as text but remove identifiers, because each assignment belongs to its source session.
+In **Share**, the owner adds a person by email address and chooses a role for this session only:
 
-API tests cover assignment before registration, identifier continuity on acceptance, revocation/reissue, roles, forged identifiers, public projection, and recursive copying. The same tests pass on SQLite and PostgreSQL.
+| Role        | Can                               |
+| ----------- | --------------------------------- |
+| Editor      | Edit the agenda and run the timer |
+| Facilitator | Run the timer, read and comment   |
+| Viewer      | Read and comment                  |
+
+Someone who already has an account gets access immediately. For a new person, MeetLoom creates an invitation; only an application administrator, or an administrator of the session's workspace, can do that.
+
+- **Sending.** With SMTP configured, the invitation is emailed. Without it, copy the link and send it privately. The link is shown only once, when the invitation is created.
+- **Validity.** 72 hours. Sending the invitation again replaces the previous link and keeps the assignments.
+- **Before the person signs up.** They appear in the facilitator list immediately, so you can prepare the agenda without waiting. Their assignments remain theirs once they accept.
+- **Several invitations.** If another invitation already created the account, the person signs in and accepts the others with that account. Organizational sign-in works too, with the `invited` or `automatic` [account policy](services-auth-mail.md#oidc).
+- **Revoked or expired.** The person disappears from the list of people to assign. Names already on blocks stay there.
+
+## What visitors and copies contain
+
+Visitor links never reveal identifiers, email addresses or photos. At most, they show the names on a block, if the facilitator column is public.
+
+Importing, duplicating, or copying blocks to another session keeps the names as plain text, without the link to the accounts: an assignment belongs to its session.

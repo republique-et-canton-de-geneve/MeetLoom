@@ -1,6 +1,6 @@
 # Gstack
 
-gstack is the required AI tooling for this repository; the routing rule and its enforcement are in [AGENTS.md](../AGENTS.md#ai-tooling-gstack). On Claude Code, `.claude/settings.json` installs gstack in web containers (`session-start.sh`), injects the command routing table on every prompt and blocks skills when gstack is missing, as in RetroGemini.
+gstack is the required AI tooling for this repository; the routing rule and its enforcement are in [AGENTS.md](../AGENTS.md#ai-tooling-gstack). On Claude Code, `.claude/settings.json` installs gstack in web containers (`session-start.sh`), injects the command routing table on every prompt and blocks skills when gstack is missing.
 
 ## Review of September 24, 2026 (Claude Code)
 

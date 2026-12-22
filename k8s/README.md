@@ -1,6 +1,6 @@
 # OpenShift installation
 
-The workflow is **GitHub Release → Docker Hub image → operator-managed OpenShift update**. No GitHub workflow has cluster access, and no remote deployment is triggered automatically.
+Generic manifests for MeetLoom and its PostgreSQL database. You install and update them yourself: no GitHub workflow has access to a cluster.
 
 Manifests are independent of any organization. The namespaces below are configurable examples, not values imposed by the overlays.
 
@@ -9,30 +9,30 @@ Manifests are independent of any organization. The namespaces below are configur
 | Development | `meetloom-dev`  | `k8s/overlays/development` |
 | Production  | `meetloom-prod` | `k8s/overlays/production`  |
 
-All application resources are named `meetloom` or prefixed with `meetloom-`, with their own selectors, secrets, and PVC. They can coexist with RetroGemini. The installer neither creates nor deletes namespaces.
+All application resources are named `meetloom` or prefixed with `meetloom-`, with their own selectors, secrets, and PVC, so they can share a namespace with other applications. The installer neither creates nor deletes namespaces.
 
-After configuring Docker Hub and publishing a first release, an operator signed in through `oc login` can install:
+Signed in through `oc login`, install one environment. Replace `X.Y.Z` with a version and `your-account/meetloom` with its image repository, both named in the `meetloom-image.json` file of each [release](https://github.com/republique-et-canton-de-geneve/MeetLoom/releases):
 
 ```powershell
-pwsh ./scripts/deploy-openshift.ps1 -Environment development -Project meetloom-dev -Image docker.io/your-account/meetloom:0.1.0
-pwsh ./scripts/deploy-openshift.ps1 -Environment production -Project meetloom-prod -Image docker.io/your-account/meetloom:0.1.0
+pwsh ./scripts/deploy-openshift.ps1 -Environment development -Project meetloom-dev -Image docker.io/your-account/meetloom:X.Y.Z
+pwsh ./scripts/deploy-openshift.ps1 -Environment production -Project meetloom-prod -Image docker.io/your-account/meetloom:X.Y.Z
 ```
 
 Or with Bash:
 
 ```bash
-bash scripts/deploy-openshift.sh development docker.io/your-account/meetloom:0.1.0
-MEETLOOM_NAMESPACE=my-project bash scripts/deploy-openshift.sh production docker.io/your-account/meetloom:0.1.0
+bash scripts/deploy-openshift.sh development docker.io/your-account/meetloom:X.Y.Z
+MEETLOOM_NAMESPACE=my-project bash scripts/deploy-openshift.sh production docker.io/your-account/meetloom:X.Y.Z
 ```
 
-Create the project first with `oc new-project` if needed. Commands are run by the operator, only in the intended environment. Replace `your-account/meetloom` with the project's configured GitHub variable `DOCKERHUB_REPOSITORY`. The base image `your-account/meetloom` is a placeholder, not evidence that a published image exists.
+Create the project first with `oc new-project` if needed. The image written in the manifests, `your-account/meetloom:0.1.0`, is a marker that the installer replaces: leave it as it is.
 
 Environment Secrets and the ConfigMap are created only when absent, outside Kustomization, and then preserved during updates. An existing PVC without its database Secret causes installation to fail: no new password is generated for existing data.
 
-For an ordinary update, change only the `app` container image in the `meetloom` Deployment through the console, or run:
+To update, rerun the installer with the new image. When a release does not change the manifests, you can also change only the `app` container image in the `meetloom` Deployment through the console, or run:
 
 ```bash
-oc -n meetloom-dev set image deployment/meetloom app=docker.io/your-account/meetloom:0.1.1
+oc -n meetloom-dev set image deployment/meetloom app=docker.io/your-account/meetloom:X.Y.Z
 oc -n meetloom-dev rollout status deployment/meetloom
 ```
 

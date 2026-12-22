@@ -32,10 +32,10 @@ import { log } from "./log.js";
  * Application-level backups and data transfer, for administrators.
  *
  * Backups are snapshots stored in the database itself (table `app_backups`),
- * like RetroGemini: they work with several pods and need no extra volume, and
- * they undo mistakes (a session deleted too early, an import over the wrong
- * environment). They do not replace backups of the PostgreSQL volume, which
- * protect against losing the database itself (docs/operations.md).
+ * so they work with several pods and need no extra volume. They undo mistakes
+ * (a session deleted too early, an import over the wrong environment). They do
+ * not replace backups of the PostgreSQL volume, which protect against losing
+ * the database itself (docs/operations.md).
  */
 export interface BackupConfig {
   /** Runs scheduled backups; off in tests unless asked for. */

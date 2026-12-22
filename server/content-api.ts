@@ -48,6 +48,8 @@ type Options = {
   authenticated: RequestHandler;
   rateLimits?: boolean;
   quotas: PublicQuotas;
+  /** Answers accepted from one address every ten minutes. */
+  answerBudget: number;
 };
 const identifier = z.string().min(1).max(120);
 const expected = z.object({ version: z.number().int().nonnegative() }).strict();
@@ -80,7 +82,7 @@ const responseValue = (row: ResponseRow): FormResponse => ({
 
 export async function installContentApi(
   app: Express,
-  { db, accessible, authenticated, rateLimits, quotas }: Options,
+  { db, accessible, authenticated, rateLimits, quotas, answerBudget }: Options,
 ): Promise<void> {
   await db.transaction(async (sql) => {
     await sql.run(
@@ -430,7 +432,7 @@ export async function installContentApi(
   const submitLimiter: RequestHandler =
     rateLimits === false
       ? (_request, _response, next) => next()
-      : rateLimit(30, 10 * 60000);
+      : rateLimit(answerBudget, 10 * 60000);
   app.post(
     [
       "/api/forms/:token/responses",

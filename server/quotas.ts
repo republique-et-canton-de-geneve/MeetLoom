@@ -26,10 +26,15 @@ export interface RequestBudget {
   perAddress: number;
   /** Every request of one signed-in account, whatever its address. */
   perUser: number;
+  /** Form answers from one client address, per ten minutes and not per
+   * minute: the room answers the closing form at the same moment. The totals
+   * a form can store are bounded by `PublicQuotas`. */
+  formAnswers: number;
 }
 const DEFAULT_REQUEST_BUDGET: RequestBudget = {
   perAddress: 12000,
   perUser: 1200,
+  formAnswers: 1000,
 };
 export const requestBudget = (
   overrides: Partial<RequestBudget> = {},

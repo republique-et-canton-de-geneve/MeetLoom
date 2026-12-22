@@ -30,7 +30,11 @@ async function publishedForm(
   });
   assert.equal(published.status, 200, JSON.stringify(published.body));
   const guest = h.client();
-  const submit = (text: string, submissionId: string = randomUUID()) =>
+  const submit = (
+    text: string,
+    submissionId: string = randomUUID(),
+    headers: Record<string, string> = {},
+  ) =>
     guest.request(
       `/forms/${published.body.publication.token}/responses`,
       "POST",
@@ -39,6 +43,7 @@ async function publishedForm(
         submissionId,
         answers: { [form.questions[0].id]: text },
       },
+      headers,
     );
   return { ...h, prefix, submit };
 }
@@ -80,6 +85,34 @@ test("a published form stops accepting responses at its storage quota", async (t
   assert.equal(refused.status, 409);
   assert.equal(refused.body.code, "FORM_FULL");
   assert.equal((await h.submit("small")).status, 201);
+});
+
+test("a whole room behind one address answers the same form at once", async (t) => {
+  const h = await publishedForm(t, { rateLimits: true, trustProxy: 1 });
+  const statuses: Record<number, number> = {};
+  for (let person = 0; person < 300; person++) {
+    const { status } = await h.submit("Yes", undefined, {
+      "X-Forwarded-For": "203.0.113.10",
+    });
+    statuses[status] = (statuses[status] ?? 0) + 1;
+  }
+  assert.deepEqual(statuses, { 201: 300 });
+});
+
+test("one address cannot flood a form: its budget ends, the others keep theirs", async (t) => {
+  const h = await publishedForm(t, {
+    rateLimits: true,
+    trustProxy: 1,
+    requestBudget: { formAnswers: 2 },
+  });
+  const from = (address: string) =>
+    h.submit("Yes", undefined, { "X-Forwarded-For": address });
+  assert.equal((await from("203.0.113.10")).status, 201);
+  assert.equal((await from("203.0.113.10")).status, 201);
+  const refused = await from("203.0.113.10");
+  assert.equal(refused.status, 429);
+  assert.equal(refused.body.code, "RATE_LIMITED");
+  assert.equal((await from("198.51.100.7")).status, 201);
 });
 
 test("visitor comments stop at the per-link quota while team replies still work", async (t) => {

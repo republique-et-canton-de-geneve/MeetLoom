@@ -94,6 +94,9 @@ export function RichTextEditor(props: RichTextEditorProps) {
       className={`rich-editor ${props.compact ? "rich-editor-compact" : ""} ${props.className ?? ""}`}
       onBlur={(event) => {
         const container = event.currentTarget;
+        // The focus moves to another control of the editor, such as the link
+        // form. It has not arrived yet: document.activeElement is the body.
+        if (container.contains(event.relatedTarget)) return;
         // Replacing the preview generates a blur with relatedTarget=null. Wait
         // until the newly attached ProseMirror view receives focus before closing.
         queueMicrotask(() => {
@@ -558,6 +561,8 @@ function ActiveEditor({
             <button
               type="button"
               className="button secondary small"
+              // Safari does not focus a clicked button: keep the focus here.
+              onMouseDown={(event) => event.preventDefault()}
               onClick={applyLink}
             >
               {t("Appliquer", "Apply")}

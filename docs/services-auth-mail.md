@@ -1,6 +1,6 @@
-# Organizational sign-in and internal email
+# Sign-in, accounts and email
 
-OIDC and SMTP are optional. Without their variables, the application uses local accounts only and contacts no identity provider or mail server. Tests use mock adapters: no real messages are sent during development.
+MeetLoom works with its own accounts and without email. This guide adds organizational sign-in (OIDC) and email (SMTP), both optional, and explains who can create an account. Without their variables, the application contacts no identity provider and no mail server.
 
 ## OIDC
 
@@ -16,7 +16,15 @@ OIDC_ACCOUNT_POLICY=existing
 OIDC_AUTO_LOGIN=false
 ```
 
-`existing` permits initial linking only when the email **verified by this trusted provider** matches an existing local account. The provider must control the work email address. Use a realm where users cannot declare their own email address. `invited` also permits account creation when an active administrator invitation matches that address. `automatic` creates a standard account at the first verified sign-in. Use it when the provider admits only identities that may have a MeetLoom account. Workspace invitations retain their role on SSO acceptance. The first administrator still uses local setup.
+`OIDC_ACCOUNT_POLICY` decides what happens at someone's first sign-in:
+
+| Policy      | First sign-in with a verified address                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `existing`  | Accepted only if a MeetLoom account already has this address. This is the default                                            |
+| `invited`   | Also creates the account when an active invitation matches the address, with the access that the invitation gives            |
+| `automatic` | Also creates a standard account for anyone else. Use it when the provider admits only people who may have a MeetLoom account |
+
+The address links the two accounts, so the provider must control it: use a realm where people cannot declare their own email address. The first administrator always uses the local setup.
 
 Set `OIDC_AUTO_LOGIN=true` to start organizational sign-in when a signed-out visitor opens MeetLoom. An active provider session can then sign the visitor in without a click. Public links, setup, invitations and password recovery keep their usual flows. Users can retry or use local sign-in after a failed attempt or an explicit sign-out. Add `?auth=local` to the application URL to open the local sign-in form directly.
 
@@ -40,17 +48,19 @@ SMTP_SCHEDULED=true
 
 With `SMTP_SECURE=false`, STARTTLS is **required**, not opportunistic. Port 465 normally uses `SMTP_SECURE=true`. Authentication is optional for an internal relay that handles it another way; provide username and password together. Certificates are verified, and Nodemailer file/URL content access is disabled. See the [official SMTP transport documentation](https://nodemailer.com/smtp).
 
-The **Forgot password** link appears when SMTP is configured. Its response is identical for known, unknown, disabled, and temporarily rate-limited addresses. A fifteen-minute cooldown per address and an IP rate limit reduce abusive sends. The link is valid for one hour, can be used once, and only its hash is stored in the database. A sending failure invalidates the link. The body containing the link stays in memory during sending; it is never logged or saved in a persistent queue. If the application restarts before sending, the user must request a new link. A successful reset closes all the account's other local sessions.
+The **Forgot your password?** link appears on the sign-in page when SMTP is configured. The answer is identical for known, unknown, disabled, and temporarily rate-limited addresses. A fifteen-minute cooldown per address and an IP rate limit reduce abusive sends. The link is valid for one hour, can be used once, and only its hash is stored in the database. A sending failure invalidates the link. The body containing the link stays in memory during sending; it is never logged or saved in a persistent queue. If the application restarts before sending, the user must request a new link. A successful reset closes all the account's other local sessions.
+
+SMTP also delivers invitations, problem reports and their follow-up: see [emails](operations.md#emails) in the operations guide.
 
 ## Digests and reminders
 
-Each account explicitly chooses digests and/or reminders in its profile; both preferences are disabled by default. `SMTP_SCHEDULED=false` disables only the scheduler and leaves password recovery available.
+Each person chooses digests and reminders in their profile; both are off by default. `SMTP_SCHEDULED=false` stops only these two: password recovery, invitations and problem reports keep working.
 
 The built-in scheduler checks work every minute on every application pod. Each message has a persistent delivery key and is claimed in the database by one pod before sending, so running several pods sends it once. Digests group unread notifications from completed hourly intervals as titles and links to sessions that remain accessible. They do not copy private comment text. The last processed interval is stored in the database; recovery after an interruption is limited to seven days.
 
 Reminders are sent three calendar days before the session's first date, in its timezone. Only owners and editors receive them, including effective workspace roles. They summarize open tasks, materials, and the number of unresolved discussions; lists are limited to 30 items. They contain no secret public links. Archived sessions, revoked access, and disabled accounts are excluded.
 
-A persistent delivery key and temporary lock prevent ordinary duplicate sends; failures are retried at most three times, at least five minutes apart. As with any SMTP delivery, stopping between relay acceptance and database acknowledgement can occasionally cause a duplicate. Logs contain no addresses, bodies, or tokens. Functional reminder reference: [SessionLab documentation](https://help.sessionlab.com/en/articles/11786738-stay-prepared-with-pre-session-reminder-emails).
+A persistent delivery key and temporary lock prevent ordinary duplicate sends; failures are retried at most three times, at least five minutes apart. As with any SMTP delivery, stopping between relay acceptance and database acknowledgement can occasionally cause a duplicate. Logs contain no addresses, bodies, or tokens.
 
 ## OpenShift / Kubernetes
 
@@ -102,8 +112,8 @@ oc rollout status deployment/meetloom
 
 ### Check and troubleshoot
 
-- **Mon compte & équipe → Paramètres de l'installation** shows SMTP and OIDC as configured.
-- The sign-in page shows **Mot de passe oublié ?** once SMTP is configured: sign out and request a link for your own address. Digests and reminders stay off until each person turns them on in their profile.
+- **Account & team → Installation settings** shows SMTP and OIDC as configured.
+- The sign-in page shows **Forgot your password?** once SMTP is configured: sign out and request a link for your own address. Digests and reminders stay off until each person turns them on in their profile.
 - The restart replaces pods one at a time: a pod whose configuration is invalid (an `SMTP_FROM` that is not an address, `SMTP_USER` without `SMTP_PASSWORD`, an incomplete OIDC setup) never replaces a running one, so nothing is interrupted. `oc -n meetloom-dev logs deployment/meetloom` shows the reason.
 - If a network policy controls egress, allow internal DNS, the HTTPS OIDC provider and the SMTP relay. A relay or provider signed by an internal authority needs it installed as described in [Internal certificate authority](deployment.md#internal-certificate-authority); never disable TLS verification.
 - A development environment loaded with production data holds real addresses: leave SMTP unconfigured there, or set `SMTP_SCHEDULED=false`, so it sends no reminders to real people.
@@ -112,4 +122,4 @@ Keep these values in your usual secret manager. GitHub needs neither cluster acc
 
 ## Self-service sign-up
 
-Like SessionLab, anyone can create an account with their email from the sign-in page once the first administrator exists, and manages their own sessions. In **Account & team → Installation settings**, an administrator can restrict or close local sign-up. Invitations and the configured OIDC account policy still apply. Accounts created by local sign-up are never administrators. MeetLoom does not verify the address by email, so keep this option for an internal network, or restrict it to your organization's domains.
+Once the first administrator exists, anyone who can reach the sign-in page can create an account with an email address, and manages their own sessions. In **Account & team → Installation settings**, an administrator can restrict sign-up to some email domains or turn it off. Invitations and the configured OIDC account policy still apply. Accounts created by local sign-up are never administrators. MeetLoom does not verify the address by email, so keep this option for an internal network, or restrict it to your organization's domains.

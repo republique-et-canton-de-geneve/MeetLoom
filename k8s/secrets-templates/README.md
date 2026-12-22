@@ -10,6 +10,6 @@ To provision through your organization's secrets manager, create these resources
 
 Sensitive values belong in `data`/`stringData` keys of Kubernetes `Opaque` Secrets, never ConfigMaps. The application uses a separate `meetloom-settings` ConfigMap for `APP_ORIGIN`, `LLM_BASE_URL`, `LLM_MODEL`, and optional `LLM_VISION_MODEL`. Optional OIDC/SMTP resources are documented in the installation guide.
 
-Do not reuse RetroGemini secrets or copy development secrets to production. Keep values in your secrets manager so credentials can be restored if a Kubernetes resource disappears. Passwords already initialized in PostgreSQL do not change when the Secret is merely updated.
+Do not reuse another application's secrets or copy development secrets to production. Keep values in your secrets manager so credentials can be restored if a Kubernetes resource disappears. Passwords already initialized in PostgreSQL do not change when the Secret is merely updated.
 
 See the [installation guide](../../docs/deployment.md) for the complete workflow.

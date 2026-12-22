@@ -1,6 +1,6 @@
 # MeetLoom architecture
 
-One Node.js 24 application serves the Express API and the React frontend built by Vite. SQLite supports local startup without another service; PostgreSQL is the target for durable deployments. The distributed configuration uses one application pod. Session data does not require an external cloud service.
+One Node.js 24 application serves the Express API and the React frontend built by Vite. In production, two application pods share one PostgreSQL database. SQLite lets a single instance start without another service. MeetLoom needs no external cloud service.
 
 ```mermaid
 flowchart LR
@@ -14,22 +14,40 @@ flowchart LR
 
 ## Modules
 
-| Domain                 | Location                                                      | Responsibility                                                                                      |
-| ---------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Model and domain logic | `shared/`                                                     | Block trees, scheduling, timer, validation, merging, public projection, rich documents, and content |
-| API assembly           | `server/app.ts`                                               | Identity, effective authorization, sessions, and transactional writes with version checks           |
-| Storage                | `server/db.ts`                                                | Shared parameterized SQL, PostgreSQL transactions, SQLite serialization, startup schema lock        |
-| Protection             | `security.ts`, `quotas.ts`, `audit.ts`                        | Hashing, rate limits and request budgets, public-link storage quotas, administrator audit trail     |
-| Accounts and services  | `accounts.ts`, `oidc.ts`, `mailer.ts`                         | Profiles, recovery, revocation, organizational sign-in, and optional messages                       |
-| Operations             | `operations.ts`, `version.ts`                                 | Installed version, and sessions in progress an update could disturb (administrators)                |
-| Backups and transfer   | `backups.ts`, `snapshot.ts`                                   | Scheduled and manual backups, restore, encrypted export/import of all data                          |
-| Organization           | `workspaces.ts`, `folders.ts`, `activity.ts`                  | Members and guests, settings, persistent folders, and read markers                                  |
-| Collaboration          | `participants.ts`, `comments.ts`, `presence.ts`, `sharing.ts` | Invitations, mentions, internal/public discussions, and scoped links                                |
-| History and lifecycle  | `history.ts`, `lifecycle.ts`                                  | Versions, activity log, deleted items, closure, and session trash                                   |
-| Content and transfers  | `content-api.ts`, `transfers.ts`                              | Pages, forms/responses, and atomic transfers between agendas                                        |
-| AI and imports         | `ai*.ts`, `document-*.ts`                                     | Explicit context, validated structured responses, and bounded temporary extraction                  |
-| Frontend               | `src/`                                                        | Dashboard, editor, public views, and panels loaded for each workflow                                |
-| Deployment             | `Dockerfile`, `k8s/`, `scripts/`                              | Rootless image, generic resources, and operator-managed installation                                |
+| Domain                 | Location                                                                                                  | Responsibility                                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Model and domain logic | `shared/`                                                                                                 | Block trees, scheduling, timer, validation, merging, public projection, rich documents, and content                                |
+| API assembly           | `server/app.ts`, `config.ts`, `index.ts`                                                                  | Configuration, identity, effective authorization, sessions, transactional writes with version checks, and shutdown                 |
+| Storage                | `server/db.ts`                                                                                            | Shared parameterized SQL, PostgreSQL transactions, SQLite serialization, startup schema lock                                       |
+| Protection             | `security.ts`, `quotas.ts`, `audit.ts`, `sealing.ts`                                                      | Hashing, rate limits and request budgets, public-link storage quotas, administrator audit trail, and sealed visitor link addresses |
+| Accounts and services  | `accounts.ts`, `oidc.ts`, `mailer.ts`, `public-url.ts`                                                    | Profiles, recovery, revocation, organizational sign-in, optional email, and the second public address                              |
+| Organization           | `workspaces.ts`, `folders.ts`, `activity.ts`                                                              | Members and guests, settings, persistent folders, and read markers                                                                 |
+| Collaboration          | `participants.ts`, `collaborators.ts`, `comments.ts`, `presence.ts`, `sharing.ts`, `app-notifications.ts` | Invitations, mentions, team and visitor conversations, presence, scoped links, and grouped notifications                           |
+| Timer history          | `runs.ts`, `forgotten-runs.ts`                                                                            | Finished runs with the plan they started from, and timers stopped after being left alone                                           |
+| History and lifecycle  | `history.ts`, `lifecycle.ts`                                                                              | Versions, activity log, deleted items, closure, and session trash                                                                  |
+| Content and transfers  | `content-api.ts`, `transfers.ts`, `export-presets.ts`                                                     | Pages, forms and responses, atomic transfers between agendas, and personal export presets                                          |
+| AI and document import | `ai*.ts`, `form-ai.ts`, `export-ai.ts`, `document-*.ts`                                                   | Explicit context, validated structured responses, and bounded temporary extraction                                                 |
+| Integrations           | `mcp.ts`, `agenda-import.ts`, `agenda-order.ts`                                                           | MCP tools behind personal tokens, and agendas created or reordered by another application                                          |
+| Administration         | `operations.ts`, `version.ts`, `announcement.ts`, `feedback.ts`, `log.ts`, `logs.ts`                      | Sessions in progress, installed version, announcement, problem reports, and server messages                                        |
+| Backups and transfer   | `backups.ts`, `snapshot.ts`                                                                               | Scheduled and manual backups, restore, encrypted export/import of all data                                                         |
+| Frontend               | `src/`                                                                                                    | Dashboard, editor, public views, and panels loaded for each workflow                                                               |
+| Quick meetings         | `src/QuickMeeting.tsx`, `shared/quick-meeting.ts`, `shared/meeting-invitation.ts`                         | Temporary countdowns: a browser worker reads the invitation and nothing reaches the server                                         |
+| Deployment             | `Dockerfile`, `k8s/`, `scripts/`                                                                          | Rootless image, generic resources, and operator-managed installation                                                               |
+
+## Scheduling and timer rules
+
+These rules live in `shared/domain.ts`. The browser and the server run the same code.
+
+- A group's duration is the sum of its activities, a parallel block lasts as long as its longest room, and a note takes no time.
+- The first block of a day starts at the day's start time. A start time locked later in the day never moves the blocks before it: it leaves a gap or shows an overlap, and the next blocks follow on from it.
+- Starting the timer records the planned duration of every step. The schedule deviation compares the time spent, pauses included, with that plan, so extending a block does not hide a delay.
+- The countdown uses the block's current duration. Going back to a block resumes it with the time already spent plus the detour.
+- A parallel block is one timer step. Extending it adds time to the last activity of its longest room.
+- **From scheduled time** uses the day's date, start time and timezone. It counts down to a start still ahead and catches up with one already past. When clocks go back, the first occurrence of an ambiguous time is used; a time skipped when clocks go forward is refused.
+- After an automatic advance, extending the previous block returns the timer to it if its new duration covers the current moment.
+- Each finished run is kept with its plan and its actual durations. Applying actual durations changes the agenda, never that record.
+
+Size limits are listed on the [status page](docs/status.md#size-limits).
 
 ## Documents, permissions, and transactions
 
@@ -38,6 +56,8 @@ An agenda is a versioned JSON document. Its objects have stable identifiers; val
 Workspace membership and lifecycle are stored separately. `workspaceId` and `lifecycle` are added to responses from those tables, removed from persistent JSON, and excluded from fields writable by the browser. Effective permissions combine ownership, explicit collaboration, and workspace roles. Owners retain their rights; workspace guests do not gain access to other sessions in that workspace.
 
 Related writes lock the session row before checking closure/deletion. This prevents a form response or comment from being accepted after a concurrent closure. Session, invitation, recovery, sharing, and MCP tokens must never be logged; their storage follows dedicated hashing and expiration mechanisms.
+
+## Agenda import API
 
 Same-origin integrations can POST JSON to `/api/sessions/from-agenda` with the organizer's MeetLoom session cookie. The request accepts `requestId` (UUID), `title`, `durationMinutes` (1–1,440 whole minutes), an optional `folder` path, an optional `workspaceId`, an optional `startTime`, an optional `date` and `blocks` (1–1,000 ordered entries with a `title`, an optional `facilitator`, an optional plain-text `description` and an optional fixed `durationMinutes` of 1–1,440 whole minutes). The start time uses 24-hour `HH:mm` and sets the first day's start in the agenda timezone. Its explicit value overrides the workspace default. When omitted, the usual workspace or personal default applies. The server reserves the fixed durations and splits the remaining time equally across blocks without a fixed time, giving the first of those blocks one extra second each as needed. Each flexible block needs at least one second. Fully fixed agendas must add up to the total duration. A single transaction creates the session, the folder entry and a visitor link scoped to the agenda's first day. The response contains `sessionId` and `shareToken`, for the editor at `/session/{sessionId}` and the visitor page at `/s/{shareToken}` under the installation's base path, and the first day's actual `date`.
 
@@ -70,3 +90,15 @@ OIDC and SMTP appear in user workflows only when configured. Tests use local moc
 Deleted items are recoverable for 72 hours; sessions in the trash for 30 days. Automatic and named versions have separate limits, and cleanup work is bounded. See the [workspace and recovery guide](docs/workspaces-and-lifecycle.md) for exact rules and [operations](docs/operations.md) for backups.
 
 CI runs API contracts against SQLite and PostgreSQL, builds both parts, and checks manifests. The release workflow rebuilds the selected commit, runs a smoke test with an arbitrary UID and read-only root filesystem, scans the image, and then publishes to Docker Hub. Operators update the cluster separately; GitHub has no cluster credentials.
+
+## Detailed contracts
+
+| Topic                                     | Document                                                                            |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| Pages, forms, responses and image answers | [Pages and forms](docs/pages-forms-contract.md)                                     |
+| Rich text format, tasks and materials     | [Rich text and preparation](docs/rich-text.md)                                      |
+| Merging, conflicts and presence           | [Concurrent editing](docs/collaboration.md)                                         |
+| Conversations, mentions and notifications | [Discussions and notifications](docs/team-comments.md)                              |
+| Facilitator assignment and invitations    | [Facilitators](docs/participants.md)                                                |
+| Capacity measurements                     | [Load test](loadtest/README.md), [architecture review](docs/architecture-review.md) |
+| Security findings and fixes               | [Security reviews](docs/security-review.md)                                         |

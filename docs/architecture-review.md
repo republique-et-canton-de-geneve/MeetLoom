@@ -1,6 +1,6 @@
 # Architecture, security and load review
 
-Review of `main` after the 0.1.0 release (September 24, 2026), prepared for an architecture board. Method: gstack `/health` (quality baseline) and `/cso` (security audit through its trusted helper), a manual review of every server entry point, a new load test (`loadtest/run.mjs`), and a comparison with the practices of RetroGemini, the organization's reference project. Every finding below was fixed with a test that fails without the fix, unless it is listed as an accepted risk.
+Review of `main` after the 0.1.0 release (September 24, 2026), prepared for an architecture board. Method: gstack `/health` (quality baseline) and `/cso` (security audit through its trusted helper), a manual review of every server entry point, and a new load test (`loadtest/run.mjs`). Every finding below was fixed with a test that fails without the fix, unless it is listed as an accepted risk.
 
 ## System in one page
 
@@ -60,23 +60,23 @@ Review of `main` after the 0.1.0 release (September 24, 2026), prepared for an a
 
 CI now gates lint, dead code and shell scripts in addition to TypeScript, tests on both databases, build, formatting, audit, manifests and the E2E journeys.
 
-## Compared with RetroGemini
+## Engineering practices
 
-| RetroGemini practice                                                        | MeetLoom                                                                                                                 |
+| Practice                                                                    | State                                                                                                                    |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| gstack required, routing rule, `.claude` bootstrap hooks                    | Adopted: same three hooks and routing table (`AGENTS.md`).                                                               |
-| ESLint with jsx-a11y and a two-way warning budget                           | Adopted (`scripts/lint.mjs`).                                                                                            |
-| Enforcing self-only CSP pinned by tests                                     | Adopted, with helmet and `tests/security-headers.test.ts`.                                                               |
-| Audit trail of privileged actions                                           | Adopted (`server/audit.ts`), closed action set with an emitter test.                                                     |
-| Zero-downtime rules, multi-pod state                                        | Adopted: rules in `AGENTS.md`, state in PostgreSQL, rolling update with two pods.                                        |
-| Load-test harness                                                           | Adopted, adapted to polling (`loadtest/`).                                                                               |
-| Offline / air-gapped rule                                                   | Adopted in `AGENTS.md`, enforced by the CSP.                                                                             |
-| Changelog of user-visible changes                                           | Adopted (`CHANGELOG.md`); versions stay semantic (`package.json`) instead of RetroGemini's `VERSION` file.               |
-| Configuration parity, regression-test rule, PR follow-up                    | Adopted in `AGENTS.md`.                                                                                                  |
-| Pull request template, pinned actions, Dependabot auto-merge, CodeQL, Trivy | Already present.                                                                                                         |
+| gstack required, routing rule, `.claude` bootstrap hooks                    | In place: three hooks and a routing table (`AGENTS.md`).                                                                 |
+| ESLint with jsx-a11y and a two-way warning budget                           | In place (`scripts/lint.mjs`).                                                                                           |
+| Enforcing self-only CSP pinned by tests                                     | In place, with helmet and `tests/security-headers.test.ts`.                                                              |
+| Audit trail of privileged actions                                           | In place (`server/audit.ts`), closed action set with an emitter test.                                                    |
+| Zero-downtime rules, multi-pod state                                        | In place: rules in `AGENTS.md`, state in PostgreSQL, rolling update with two pods.                                       |
+| Load-test harness                                                           | In place, adapted to polling (`loadtest/`).                                                                              |
+| Offline / air-gapped rule                                                   | In `AGENTS.md`, enforced by the CSP.                                                                                     |
+| Changelog of user-visible changes                                           | In place (`CHANGELOG.md`); versions are semantic (`package.json`).                                                       |
+| Same settings everywhere they are read, regression-test rule, PR follow-up  | In `AGENTS.md`.                                                                                                          |
+| Pull request template, pinned actions, Dependabot auto-merge, CodeQL, Trivy | In place.                                                                                                                |
+| Production-build E2E for the CSP                                            | In place: the E2E suite always runs the production build through the server.                                             |
 | Husky pre-commit hook                                                       | Not adopted: CI enforces the same checks, and the web-session bootstrap installs dependencies without lifecycle scripts. |
 | Automated accessibility audit (axe) and `ACCESSIBILITY.md`                  | Not yet: jsx-a11y runs in lint; an axe audit of the main screens is the recommended next step.                           |
-| Production-build E2E for the CSP                                            | Already covered: MeetLoom's E2E suite always runs the production build through the server.                               |
 
 ## Recommendations
 

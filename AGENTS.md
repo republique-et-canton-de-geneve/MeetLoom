@@ -4,21 +4,21 @@ Free, self-hosted software for planning and facilitating meetings and workshops.
 
 ## Resuming work
 
-When the user says **"continue"** (or asks to resume), read `docs/handoff.md` and `docs/status.md` before acting. The handoff is the durable project context: user requirements, decisions, completed checkpoint, validation evidence, environment limits, and ordered remaining work. Also inspect the current branch, working tree, and PR checks; preserve changes made since the handoff was written. A generic continuation is not authorization to skip the user-acceptance, E2E, release, and deployment gates recorded there. Do not ask the user to repeat information already documented.
+When the user says **"continue"** (or asks to resume), read [docs/handoff.md](docs/handoff.md) and `docs/status.md` before acting. The handoff is the durable project context: user requirements, decisions, completed checkpoint, validation evidence, environment limits, and ordered remaining work. Also inspect the current branch, working tree, and PR checks; preserve changes made since the handoff was written. A generic continuation is not authorization to skip the user-acceptance, E2E, release, and deployment gates recorded there. Do not ask the user to repeat information already documented.
 
 Before every pause or handoff, update `docs/handoff.md` with what is complete, what remains, relevant commits/checks, and a concrete next action. Record verification honestly; distinguish implemented, tested, and user-accepted behavior. Keep credentials and local private data out of this record. `CLAUDE.md` points to these same instructions, so maintain one shared source of truth.
 
 ## Working agreements
 
 - Start with `docs/handoff.md` when resuming. Update it at every stopping point with the completed checkpoint, validation evidence, known limits, and ordered remaining work so another agent can continue without conversation history.
-- Keep repository documentation, contributor instructions, and engineering guides in **English**, following RetroGemini's convention. The application supports both French and English. Preserve exact UI labels when recording evidence from a test performed in French.
-- Read `ARCHITECTURE.md`, `docs/implementation-plan.md`, `docs/product-parity.md`, and `docs/engineering-reference.md`. Test evidence belongs in `docs/manual-qa.md`; do not mark a capability verified without corresponding evidence.
+- Keep repository documentation, contributor instructions, and engineering guides in **English**. Describe MeetLoom itself, without comparing it with or referring to other products. The application supports both French and English. Preserve exact UI labels when recording evidence from a test performed in French.
+- Read `ARCHITECTURE.md` for the domain rules and module boundaries, and `docs/status.md` for what is verified and the known limits. Test evidence belongs in `docs/manual-qa.md`; do not mark a capability verified without corresponding evidence.
 - Gstack is the required tooling; see **AI tooling: gstack** below.
 - Explicit user instructions take precedence over skill suggestions. Proceed without routine confirmations and document reversible decisions.
 - Never expose an internal column through a public API, public export, public window, or log.
 - Provide French and English translations for every application label.
 - Run `npm run check` before delivery, and `npm run test:e2e` when a user journey changes. Keep the E2E suite small and nominal. Dependency auto-merge relies on the required **CI Success** check on `main`.
-- Keep secrets and local data out of Git. Do not copy AGPL SessionPlan code into this Unlicense repository.
+- Keep secrets and local data out of Git. Do not copy AGPL or other copyleft code into this Unlicense repository.
 - Prefer simple components, shared functions, and native APIs before adding dependencies.
 
 ## Contracts to preserve
@@ -41,7 +41,7 @@ Before every pause or handoff, update `docs/handoff.md` with what is complete, w
 
 ## AI tooling: gstack
 
-This repository standardizes on [gstack](https://github.com/garrytan/gstack), as RetroGemini does. **On Claude Code, every prompt starts by choosing a gstack command**; nobody should have to write "use gstack". State the chosen command in one line before running it:
+This repository standardizes on [gstack](https://github.com/garrytan/gstack). **On Claude Code, every prompt starts by choosing a gstack command**; nobody should have to write "use gstack". State the chosen command in one line before running it:
 
 | The prompt is about…                              | Command                                                      |
 | ------------------------------------------------- | ------------------------------------------------------------ |
@@ -81,7 +81,7 @@ MeetLoom runs in production on OpenShift with **two application pods** and rolli
 - **Public links are bounded.** Anonymous writes (form responses, visitor comments) have per-address rate limits and storage quotas in `server/quotas.ts`; a new public write needs both. Request budgets: a per-address flood guard sized for a meeting room behind one NAT, and a per-account budget for signed-in users.
 - **Privileged actions are audited.** Every administrator action writes an `audit_events` row through `audit()` in the same transaction (`server/audit.ts`). A new privileged route adds its action name to `AUDIT_ACTIONS`; `tests/audit.test.ts` fails if a declared action has no emitter. Never record secrets (tokens, passwords).
 - **Every table belongs to the snapshot.** A new table goes into `SNAPSHOT_TABLES` (durable data, parents before children) or `TRANSIENT_TABLES` (tied to one environment: sign-ins, one-time links, queues) in `server/snapshot.ts`; `tests/snapshot.test.ts` fails otherwise. Backups and export/import depend on it.
-- **Configuration parity.** When adding or changing an environment variable, update in the same change: `.env.example`, `server/config.ts`, `README.md`, `k8s/base/application.yaml` or the ConfigMap/Secret documentation in `docs/deployment.md`, the installers when they create it, and `compose.yaml`.
+- **Configuration parity.** When adding or changing an environment variable, update in the same change: `.env.example`, `server/config.ts`, `README.md`, `k8s/base/application.yaml` or the ConfigMap/Secret documentation in `docs/deployment.md`, the installers when they create it, and `compose.yaml`. `tests/docs.test.ts` checks the README and `.env.example`, and the links between documents.
 - **Keep the repository generic.** It is public and used by anyone: never write an organization's internal hostnames, registries, URLs, namespaces or people.
 
 ## Development workflow

@@ -1,24 +1,22 @@
-# Pages and forms — implemented contract
+# Pages and forms
 
-This contract was implemented on September 23, 2026, in `shared/content.ts`, `server/content-api.ts`, and the PageEditor/FormEditor/PublicForm components. User acceptance remains tracked in the parity checklist; this document does not claim complete parity.
-
-The [SessionLab Pages reference](https://help.sessionlab.com/en/articles/11514746-pages-for-session-briefs-needs-assessment-reports-and-to-capture-notes-beyond-your-agenda) calls for rich documents, section links, panel editing, and printing. The [SessionLab Forms reference](https://help.sessionlab.com/en/articles/11721938-forms-gather-insights-from-your-workshop-participants) calls for questions, publication, identity choices, responses, CSV, and AI assistance. The contract below is MeetLoom's proposal for implementing these workflows with explicit privacy boundaries.
+How pages, forms and responses are stored, published and protected. The rules live in `shared/content.ts` and `server/content-api.ts`; the interface in `PageEditor`, `FormEditor`, `PublicForm` and `FormResponseSummary` under `src/`.
 
 ## Agenda data
 
-Optional `Session` extensions allow existing agendas to be read without a destructive migration:
+Pages and forms are optional parts of a session, so an older agenda opens without a migration:
 
 ```ts
 interface SessionPage {
   id: string;
   title: string;
   visibility: "team" | "public"; // team by default
-  sections: { id: string; content: string }[]; // existing rich-text format
+  sections: { id: string; content: string }[]; // rich text
 }
 interface QuestionBase {
   id: string;
   title: string;
-  description: string; // safe rich text
+  description: string; // rich text
   required: boolean;
 }
 type FormQuestion = QuestionBase &
@@ -27,7 +25,7 @@ type FormQuestion = QuestionBase &
     | { type: "single" | "multiple"; options: { id: string; label: string }[] }
     | {
         type: "scale";
-        min: number;
+        min: number; // 0 to 10
         max: number;
         minLabel: string;
         maxLabel: string;
@@ -50,49 +48,57 @@ interface SessionForm {
 // Session.contentOrder?: {kind:"day"|"page"|"form"; id:string}[]
 ```
 
-Stable identifiers support section/question links, reordering, and editing without losing their destination. An absent order list means days, then pages, then forms. If present, it may reference only existing items, without duplicates; `orderedContent` appends new missing items. Deletion removes the item's reference. Types and rules are exported from `shared/content.ts` to keep the timing domain focused.
+Identifiers are stable, so links to a section or a question survive edits and reordering. Without `contentOrder`, days come first, then pages, then forms. When present, it may only name existing items, once each, and `orderedContent` appends the missing ones. Deleting an item removes its reference.
 
-Proposed limits: 30 pages, 30 forms, 100 sections per page, 100 questions per form, 30 options/rows per question, 200-character titles, 30,000-character descriptions and sections, and overall session JSON size limits. Identifier uniqueness must include the new entities and their children. Responses use question/option/row IDs, never their indices. Imports regenerate those IDs and force imported pages to `team`. Duplication carries over neither responses nor publications.
+Limits: 30 pages, 30 forms, 100 sections per page, 100 questions per form, 30 options and 30 rows per question, 200 characters per title, 30,000 characters per description or section, and 1,000,000 characters for the whole session.
+
+Responses use question, option and row identifiers, never their position. Imports create new identifiers and force pages to `team`. Duplicating a session copies neither responses nor publications.
+
+**+ Feedback (ROTI)** inserts a ready-made form (`newFeedbackForm`): a required 1 to 5 scale and an optional comment.
 
 ## Publications and responses
 
-Responses are not stored in `Session`. They appear in neither version snapshots nor agenda saves, and no public projection includes them.
+Responses are stored outside the session. They appear in no version, no agenda save and no public page.
 
-- `form_publications`: id, session_id, form_id, unique token_hash, enabled, definition_json, revision, created_at, updated_at. The random token is returned only when created; explicit rotation can replace it. Keeping drafts separate from the published definition avoids silently changing the meaning of previously answered questions.
-- `form_responses`: id, publication_id, session_id, form_id, definition_json/revision, answers_json, nullable respondent_user_id, nullable respondent_name/email, created_at. The snapshot keeps exports interpretable after a question is renamed or deleted. Anonymous responses contain no IP address or user-agent.
-- A random client submission identifier makes retries idempotent; uniqueness is publication + identifier, not a browser fingerprint. Do not claim to prevent multiple anonymous submissions without an individual invitation mechanism.
+- `form_publications` holds one publication per form: the hash of its token, whether it is open, the published definition and a revision. The token is returned only when the publication is created or its link replaced. The published definition is separate from the draft, so editing a question never changes the meaning of answers already received.
+- `form_responses` keeps, with each response, the definition it answered. An export stays readable after a question is renamed or deleted. Anonymous responses store no account, IP address or browser.
+- The browser sends a random submission identifier, so a retry does not create a second response. It identifies a submission, not a person: nothing prevents someone from answering an anonymous form twice.
 
-Proposed API:
+| Route                                                          | Who and what                                                                                               |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GET /api/sessions/:id/forms/:formId/publication`              | Owner or editor. Publication state, without its token                                                      |
+| `POST /api/sessions/:id/forms/:formId/publish`                 | Owner or editor. Publishes the current draft; the first publication returns the link                       |
+| `POST /api/sessions/:id/forms/:formId/unpublish`               | Owner or editor. Closes the form at once and keeps the responses                                           |
+| `POST /api/sessions/:id/forms/:formId/rotate`                  | Owner or editor. Replaces the link; the previous one stops working                                         |
+| `GET /api/sessions/:id/forms/:formId/responses`                | Owner or editor. 100 responses at a time, with the definitions needed to export them                       |
+| `DELETE /api/sessions/:id/forms/:formId/responses/:responseId` | Owner. Deletes one response and its images                                                                 |
+| `GET /api/forms/:token`                                        | Anyone with the link, while the form is open. The published definition and the identity that would be sent |
+| `POST /api/forms/:token/responses`                             | Anyone with the link. Checks every answer; returns 409 if the publication changed or is full               |
 
-| Route                                                          | Permission and result                                                                                                     |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/sessions/:id/forms/:formId/publication`              | can(share), publication metadata without secrets                                                                          |
-| `POST /api/sessions/:id/forms/:formId/publish`                 | can(share), validated draft snapshot, returns the link on creation                                                        |
-| `POST /api/sessions/:id/forms/:formId/unpublish`               | can(share), immediate closure, responses retained                                                                         |
-| `POST /api/sessions/:id/forms/:formId/rotate`                  | can(share), revokes the previous link and returns the new one                                                             |
-| `GET /api/forms/:token`                                        | public, active publication only, allowlisted definition and the requester's effective identity status                     |
-| `POST /api/forms/:token/responses`                             | public, rate limit, bounded length, expected revision, value and required-question validation; 409 if publication changed |
-| `GET /api/sessions/:id/forms/:formId/responses`                | can(edit), bounded pagination, data and schemas needed for export                                                         |
-| `DELETE /api/sessions/:id/forms/:formId/responses/:responseId` | owner or administrator authorized for this session, targeted deletion                                                     |
+The last two routes also exist under `/api/public/:token/forms/:formId`, for a form listed on a visitor link.
 
-The active/revision check and insertion must share a consistent transaction: concurrent unpublishing cannot accept a response after closure. PostgreSQL locks the publication; SQLite uses the existing serialized transaction. Identity comes only from server authentication: `anonymous` forces all identity fields to null, `automatic` associates only a signed-in account, and `optional` requires an explicit choice; a person who is not signed in remains anonymous. The interface shows this decision before submission.
+The checks and the insertion share one transaction that locks the publication, so a response cannot slip in after the form closes. A closed, trashed or archived session accepts no response.
 
-## Projection and interface
+Identity comes only from the server's own sign-in. `anonymous` never stores it, `automatic` stores the signed-in account, and `optional` stores it only if the person asks for it. Someone who is not signed in always stays anonymous. The page says which applies before sending.
 
-Pages: allowlisted projection of `public` pages after restricting a Visitor Link to its permitted IDs; no Page in Online Agenda. Forms: only those explicitly selected for a Visitor Link and currently published may be listed, as dedicated links. A public form never receives the draft or responses. The exact scope rules must integrate with Visitor/Online links without opening every item by default.
+Anyone who holds a link can send data, so storage is bounded: 5,000 responses and 100 MiB per published form. Deleting responses frees room. One network address can send 1,000 responses in 10 minutes to each server instance, so that a large room behind a single public address can answer at once.
 
-Proposed components: `PageEditor` reuses `RichTextEditor` per section, with `#page=<id>&section=<id>` deep links, add/reorder/duplicate/delete actions, and a side panel; `FormEditor` uses a reorderable question list and preview; `FormResponseView` aggregates choices/scales/matrices and supports detailed reading and formula-safe CSV export; `PublicForm` provides per-question validation, sending status, explicit identity, and idempotent confirmation. All views support French and English.
+## What visitors receive
 
-Security acceptance checks: internal Pages absent from public HTTP/HTML/JSON; no comment or draft metadata leakage; viewers denied response access; no account recorded in anonymous mode; question source frozen at submission; revoked token refused; duplicate submission idempotent; unknown questions/options rejected; required questions and matrices validated; adding a new form does not publish it; saving/restoring a session does not reactivate an old link.
+A visitor link lists only the public pages and the published forms selected for it. The simple agenda layout lists none. The server never sends a draft or a response to a visitor.
 
-## Image responses
+Team pages are absent from the public API, not merely hidden. Viewers and facilitators cannot read responses. Adding a form does not publish it, and restoring a session does not reopen an old link.
 
-The seventh question type, `image`, accepts PNG, JPEG, and WebP. The browser resizes a source image under 5 MB to a maximum side length of 1,280 pixels and re-encodes it through a canvas: source-file metadata is not retained. A submission accepts at most 256 KiB per image and 512 KiB of images in total. The API independently checks format, signature, encoding, and limits; a direct API client remains responsible for metadata in its pixels or file.
+## Image answers
 
-Files are stored in `form_response_images`, separately from agenda JSON and paginated responses. The latter contain only an opaque content reference. The route `GET /api/sessions/:id/forms/:formId/responses/:responseId/images/:questionId` checks the session owner/editor role and all four identifiers. It uses the authenticated cookie, disables caching, and serves only the validated raster type; no public link grants access to submitted images. Deleting a response cascades to its images. Anonymous responses still receive no account identifier; a photo may nevertheless identify a person visually, which the form explains.
+An `image` question accepts PNG, JPEG and WebP. The browser takes a file under 5 MB, reduces it to 1,280 pixels at most and encodes it again, which removes the file's metadata. A response holds at most 256 KiB per image and 512 KiB in total. The server checks format, signature, encoding and size again; a program calling the API directly remains responsible for the metadata it sends.
 
-AI summaries receive only an image marker, with no binary content or reference. CSV uses `[Image]`, while the authorized response detail displays the image. This feature adds no block attachments. `tests/form-images.test.ts` covers limits, forbidden formats, idempotency, permissions, absence of identity, AI/CSV exclusion, and cascading deletion on SQLite and PostgreSQL. Actual file selection and transformation in Chrome still require acceptance testing.
+Images are stored in `form_response_images`, apart from the agenda and from the response list, which only contains an opaque reference. `GET /api/sessions/:id/forms/:formId/responses/:responseId/images/:questionId` serves an image to the owner and editors, without caching. No public link gives access to it, and deleting the response deletes its images. An anonymous response stores no account, but a photo can still identify a person: the form says so.
 
-## Remaining comparative checks
+AI summaries receive a marker instead of an image. CSV exports contain `[Image]`, and the response detail shows the picture.
 
-AI response reports omit identities and images; workspace Pages/Forms defaults are implemented. Page PDFs and form QR codes use the export module. Workflows for every question variant and opening exported files remain tracked in [product-parity.md](product-parity.md), without inferring complete parity from API tests alone.
+## Related
+
+- [Exports](exports.md): printed pages and form QR codes
+- [AI and import](ai-and-import.md): summaries of responses
+- Tests: `tests/content.test.ts`, `tests/content-api.test.ts`, `tests/form-images.test.ts`, `tests/public-quotas.test.ts`, on SQLite and PostgreSQL

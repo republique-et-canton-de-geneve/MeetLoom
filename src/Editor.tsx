@@ -719,7 +719,9 @@ export default function Editor({
     session.columns.some(
       (column) => column.id === "description" && column.visible,
     );
-  const gridTemplate = `100px ${separateTime ? "82px " : ""}${widths.title ? `${widths.title}px` : "minmax(280px,1.6fr)"} ${customColumns.map((column) => (widths[column.id] ? `${widths[column.id]}px` : column.id === "facilitator" ? "minmax(140px,.65fr)" : "minmax(210px,1fr)")).join(" ")} 35px`;
+  // Both columns hold "− 1440 min +" without covering the drag handle.
+  const durationColumn = 100;
+  const gridTemplate = `112px ${separateTime ? `${durationColumn}px ` : ""}${widths.title ? `${widths.title}px` : "minmax(280px,1.6fr)"} ${customColumns.map((column) => (widths[column.id] ? `${widths[column.id]}px` : column.id === "facilitator" ? "minmax(140px,.65fr)" : "minmax(210px,1fr)")).join(" ")} 35px`;
   const durationControl = (block: Block) => (
     <DurationField
       value={blockDuration(block)}
@@ -819,7 +821,7 @@ export default function Editor({
   };
   // Groups and parallel activities are logical containers: their header
   // only carries the time, the duration computed from their activities and
-  // a title, like SessionLab.
+  // a title.
   const containerHeader = (
     block: Block,
     startMinute: number,
@@ -2446,7 +2448,7 @@ export default function Editor({
                       minWidth: Math.max(
                         690,
                         550 +
-                          (separateTime ? 82 : 0) +
+                          (separateTime ? durationColumn : 0) +
                           customColumns.length * 220,
                       ),
                     }}

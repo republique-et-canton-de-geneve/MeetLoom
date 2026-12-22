@@ -139,6 +139,30 @@ test("editing an agenda saves blocks, durations, groups and sections across relo
   await expect(page.getByText("Tout est enregistré")).toBeVisible();
 });
 
+test("a duration shows all its digits, beside the time and in its own column", async ({
+  browser,
+}) => {
+  const page = await signIn(browser, member);
+  await createSession(page, "Durées E2E");
+  await addActivities(page, ["Journée", "Matinée"]);
+  await setDuration(page, "Journée", 1440);
+  await setDuration(page, "Matinée", 120);
+  const cut = (title: string) =>
+    duration(page, title).evaluate(
+      (input) => input.scrollWidth - input.clientWidth,
+    );
+  for (const separate of [false, true]) {
+    if (separate) {
+      await page.getByRole("button", { name: "Colonnes", exact: true }).click();
+      await page.getByLabel("Séparer horaire et durée").check();
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".block-duration-column")).toHaveCount(2);
+    }
+    expect(await cut("Journée")).toBeLessThanOrEqual(0);
+    expect(await cut("Matinée")).toBeLessThanOrEqual(0);
+  }
+});
+
 test("typing stays put: spaces survive the autosave, the editing bar floats, the caret lands where clicked", async ({
   browser,
 }) => {
@@ -203,9 +227,22 @@ test("typing stays put: spaces survive the autosave, the editing bar floats, the
   // Opened on a link, the editor adds "Retirer le lien" to the bar: grown
   // near the window's right edge, the bar moves back inside.
   await description.click();
-  await page.keyboard.press("Control+End");
-  for (let step = 0; step < 4; step++)
-    await page.keyboard.press("Shift+ArrowLeft");
+  // The editor takes a selection over one frame after the keys, which a busy
+  // machine delays: select "Fin." again until the editor holds it.
+  await expect(async () => {
+    await page.keyboard.press("Control+End");
+    for (let step = 0; step < 4; step++)
+      await page.keyboard.press("Shift+ArrowLeft");
+    const selected = await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            setTimeout(() => resolve(String(getSelection()))),
+          ),
+        ),
+    );
+    expect(selected).toBe("Fin.");
+  }).toPass();
   await page.getByRole("button", { name: "Insérer un lien" }).click();
   await page.keyboard.press("Control+A");
   await page.keyboard.type("https://example.org/fin");
@@ -225,8 +262,30 @@ test("typing stays put: spaces survive the autosave, the editing bar floats, the
     )
     .toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 720 });
+  // Clicked or reached with the keyboard, "Appliquer" adds the link and the
+  // editor stays open. The text color keeps it open too.
+  const address = page.getByRole("textbox", { name: "Adresse du lien" });
+  const apply = page.getByRole("button", { name: "Appliquer", exact: true });
+  const fin = page.locator(".rich-editor-content a");
+  await page.getByRole("button", { name: "Insérer un lien" }).click();
+  await address.fill("https://example.org/souris");
+  await apply.click();
+  await expect(fin).toHaveAttribute("href", "https://example.org/souris");
+  await page.getByRole("button", { name: "Insérer un lien" }).click();
+  await address.fill("https://example.org/clavier");
+  await page.keyboard.press("Tab");
+  await expect(apply).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(fin).toHaveAttribute("href", "https://example.org/clavier");
+  await page.getByLabel("Couleur du texte").focus();
+  await expect(fin).toBeVisible();
   await client.click();
+  await expect(fin).toHaveCount(0);
   await expect(page.getByText("Tout est enregistré")).toBeVisible();
+  await expect(description.getByRole("link", { name: "Fin." })).toHaveAttribute(
+    "href",
+    "https://example.org/clavier",
+  );
 
   // On the dashboard, the card's description shows two whole lines.
   await page.goto("/");
