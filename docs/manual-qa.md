@@ -2,6 +2,15 @@
 
 Dated records of what was checked by hand, in a browser or with real files, most recent first; the first checks of September 2026 are grouped by subject further down. Interface labels are quoted in the language used for the test. A record describes the version of that day: for the current state and what is left to check, see [status and known limits](status.md).
 
+## Dependency updates — December 22, 2026
+
+Agent-run checks, not user acceptance, on `main` with helmet 9.0.0 and 12 other production updates:
+
+- The server was started with helmet 8.3.0, then with 9.0.0. A page, an API answer and an API error carried the same headers both times.
+- The 125 icons used by the interface are drawn the same by lucide-react 1.91.0 and 1.94.0.
+- A Word export with every kind of text formatting, links, colors and lists has the same content with docx 9.16.2 and 9.18.0. It was compared part by part, not opened in Word.
+- The 40 browser journeys pass in Chromium on the production build.
+
 ## Durations, links and form answers — December 22, 2026
 
 In headless Chromium, on the production build with SQLite and fictional data, before and after the fixes:
