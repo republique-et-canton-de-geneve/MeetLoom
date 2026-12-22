@@ -1,6 +1,6 @@
 # Status and known limits
 
-Reviewed on December 22, 2026, for version 1.7.2. Changes by version are in the [changelog](../CHANGELOG.md).
+Reviewed on December 22, 2026, for version 1.7.3. Changes by version are in the [changelog](../CHANGELOG.md).
 
 MeetLoom is functional: planning, facilitation, sharing, forms, exports, workspaces and administration are all in place. This page says what is checked automatically, what to check in your own environment, and which limits to expect.
 
